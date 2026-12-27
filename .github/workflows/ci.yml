@@ -34,7 +34,9 @@ jobs:
           env -u DEVELOPER_DIR /usr/bin/git --version
       - run: ./Tests/homebrew.sh
       - run: ./test.sh
-      - run: ./build.sh
+      - run: ./build.sh universal
       - run: ./Tests/installation.sh
-      - name: Check the release archive and cask
+      - name: Verify the universal app ZIP and ad hoc signatures
+        run: ./scripts/package-adhoc.sh "v$(./scripts/release-version.sh Info.plist)"
+      - name: Check the source archive and cask
         run: ./scripts/package-source.sh

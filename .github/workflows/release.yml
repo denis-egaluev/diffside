@@ -1,0 +1,111 @@
+name: Release macOS app
+run-name: Release macOS app for ${{ inputs.tag || github.ref_name }}
+
+on:
+  push:
+    tags: ['v[0-9]*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag (e.g. v0.1.0-beta)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-macos-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  build:
+    if: >-
+      github.repository == 'denis-egaluev/diffside' &&
+      github.event.repository.visibility == 'public' &&
+      ((github.event_name == 'push' && github.event.created) ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: xcode-27
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+    outputs:
+      commit: ${{ steps.source.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Resolve the exact release commit
+        id: source
+        shell: bash
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+(\.[0-9]+){1,2}(-beta)?$ ]] || exit 1
+          commit=$(git rev-parse --verify "refs/tags/$TAG^{commit}")
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            test "$commit" = "$(git rev-parse HEAD)"
+          fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          git worktree add --detach "$RUNNER_TEMP/source" "$commit"
+      - name: Build, test and package the tagged app and MCP server
+        working-directory: ${{ runner.temp }}/source
+        shell: bash
+        run: |
+          test "$TAG" = "v$(./scripts/release-version.sh Info.plist)"
+          sudo xcode-select --switch "$DEVELOPER_DIR"
+          ./build.sh universal
+          ./Tests/installation.sh
+          "$GITHUB_WORKSPACE/scripts/package-adhoc.sh" "$TAG"
+          mv ".build/adhoc-${TAG#v}" "$GITHUB_WORKSPACE/release"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-app
+          path: release/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos-app
+          path: release
+      - name: Publish the ZIP and SHA-256 without replacing existing assets
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COMMIT: ${{ needs.build.outputs.commit }}
+        shell: bash
+        run: |
+          version=${TAG#v}
+          archive="Diffside-$version.zip"
+          digest=$(sha256sum "$archive")
+          test "$digest" = "$(cat "$archive.sha256")"
+          test "$(gh api "repos/$GH_REPO/commits/refs/tags/$TAG" --jq .sha)" = "$COMMIT"
+          if assets=$(gh release view "$TAG" --json assets --jq '.assets[].name'); then
+            if grep -Fxq -e "$archive" -e "$archive.sha256" <<< "$assets"; then
+              echo "::error::Release already contains a binary or its checksum."
+              exit 1
+            fi
+            gh release upload "$TAG" "$archive" "$archive.sha256"
+          else
+            # A manual run can only add files to an existing release.
+            [[ "$GITHUB_EVENT_NAME" == push ]] || exit 1
+            flags=(--verify-tag --generate-notes)
+            title="Diffside $version"
+            if [[ "$version" == *-beta ]]; then
+              flags+=(--prerelease --latest=false)
+              title="Diffside ${version%-beta} Beta"
+            fi
+            gh release create "$TAG" "${flags[@]}" --title "$title" "$archive" "$archive.sha256" \
+              --notes "The universal macOS app is ad hoc signed and has not been notarized by Apple. See [installation instructions](https://github.com/$GH_REPO/blob/$TAG/README.md#install)."
+          fi

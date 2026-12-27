@@ -17,18 +17,26 @@ Compare branches, leave feedback on code or images, and check the fix in the sam
 
 ## Install
 
-Install with Homebrew 7 and Apple’s Command Line Tools.
+### Homebrew
+
+You’ll need Homebrew 7 and Apple’s Command Line Tools.
 
 ```sh
 brew install --cask denis-egaluev/tap/diffside
 ```
 
-Homebrew verifies the [release archive](https://github.com/denis-egaluev/diffside/releases), builds the app and MCP server locally, then installs **Diffside.app** in Applications. Give the first build a few minutes. Open the app in Finder or run `diffside .` from a Git repository.
+Homebrew verifies the source archive, builds the app and MCP server locally, then installs **Diffside.app** in Applications. Give the first build a few minutes. Open the app in Finder or run `diffside .` from a Git repository.
+
+### Prebuilt app
+
+Download `Diffside-<version>.zip` from [Releases](https://github.com/denis-egaluev/diffside/releases), unzip it and drag **Diffside.app** to Applications. The same ZIP works on Apple silicon and Intel. You’ll need Apple’s Command Line Tools for Git.
+
+The download is ad hoc signed and hasn’t been notarized by Apple. macOS may block the first launch. Check the ZIP against its `.sha256` file and read [Apple’s guidance](https://support.apple.com/en-us/102445) before opening it.
 
 <details>
 <summary>Requirements, manual installation and troubleshooting</summary>
 
-Both methods need a current Swift 6 toolchain and use a local ad hoc signature. Run `xcode-select --install` if you need the Command Line Tools. You can override the Homebrew destination with `--appdir`.
+Run `xcode-select --install` if you need the Command Line Tools. Building from source with Homebrew or a Git checkout requires Swift 6. Only Homebrew installs the `diffside` and `diffside-mcp` commands on your PATH. You can override the Homebrew destination with `--appdir`.
 
 To install from a checkout into `~/Applications`, run
 
@@ -83,6 +91,7 @@ To try the sample map, run `./Tests/image-demo.sh "$PWD/.build/Diffside-Image-De
 Quit Diffside before updating. Restart connected clients after an upgrade.
 
 - **Homebrew** — `brew update` followed by `brew upgrade --cask denis-egaluev/tap/diffside`.
+- **Prebuilt app** — download the new ZIP and replace **Diffside.app** in Applications.
 - **Checkout** — `git pull --ff-only` followed by `./install.sh`.
 
 Before removing the app, disconnect clients in **Settings → Integrations**. Quit Diffside and run `brew uninstall --cask denis-egaluev/tap/diffside` or move a manual installation to the Trash. Your [local reviews](PRIVACY.md#retention-and-removal) stay on your Mac.

@@ -17,18 +17,26 @@
 
 ## Установка
 
+### Homebrew
+
 Для установки нужны Homebrew 7 и Command Line Tools от Apple.
 
 ```sh
 brew install --cask denis-egaluev/tap/diffside
 ```
 
-Homebrew проверит [архив с исходниками](https://github.com/denis-egaluev/diffside/releases), соберёт приложение и сервер MCP на вашем Mac и установит **Diffside.app** в «Программы». Первая сборка может занять несколько минут. Откройте приложение в Finder или выполните `diffside .` в папке репозитория.
+Homebrew проверит архив с исходниками, соберёт приложение и сервер MCP на вашем Mac и установит **Diffside.app** в «Программы». Первая сборка может занять несколько минут. Откройте приложение в Finder или выполните `diffside .` в папке репозитория.
+
+### Готовое приложение
+
+Скачайте `Diffside-<версия>.zip` со [страницы релизов](https://github.com/denis-egaluev/diffside/releases), распакуйте архив и перенесите **Diffside.app** в «Программы». Сборка подходит для Mac с чипами Apple и процессорами Intel. Для работы с Git нужны Command Line Tools от Apple.
+
+У приложения из архива подпись ad hoc. Apple не заверяла эту сборку, поэтому macOS может заблокировать первый запуск. Сверьте контрольную сумму архива со значением в файле `.sha256` и ознакомьтесь с [рекомендациями Apple](https://support.apple.com/ru-ru/102445).
 
 <details>
 <summary>Системные требования, ручная установка и возможные проблемы</summary>
 
-Для обоих способов нужна актуальная версия Swift 6. Приложение подписывается локально. Если у вас нет Command Line Tools, выполните `xcode-select --install`. При установке через Homebrew папку можно выбрать с помощью `--appdir`.
+Если у вас нет Command Line Tools, выполните `xcode-select --install`. Для сборки из исходников через Homebrew или вручную нужен Swift 6. Только Homebrew добавляет команды `diffside` и `diffside-mcp` в PATH. Папку установки в Homebrew можно выбрать с помощью `--appdir`.
 
 Для ручной установки в `~/Applications` выполните
 
@@ -83,7 +91,8 @@ cd diffside
 Перед обновлением закройте Diffside. После обновления перезапустите подключённые клиенты.
 
 - **Homebrew** — выполните `brew update` и `brew upgrade --cask denis-egaluev/tap/diffside`.
-- **Ручная установка** — в папке исходников выполните `git pull --ff-only` и `./install.sh`.
+- **Готовое приложение** — скачайте новый архив и замените **Diffside.app** в «Программах».
+- **Сборка из исходников** — в папке исходников выполните `git pull --ff-only` и `./install.sh`.
 
 Перед удалением отключите клиентов в разделе **Настройки → Интеграции** и закройте Diffside. Выполните `brew uninstall --cask denis-egaluev/tap/diffside` или перенесите установленную вручную копию в Корзину. История ревью останется на Mac.
 

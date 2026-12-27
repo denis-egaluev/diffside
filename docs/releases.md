@@ -1,5 +1,21 @@
 # Releasing Diffside
 
+## Universal app on GitHub Releases
+
+Pushing a new version tag such as `v1.2.3` or `v1.2.3-beta` **publishes a release**. Complete the [local checks](#prepare-locally) first. The [release workflow](../.github/workflows/release.yml) builds the tagged commit, checks the version against `Info.plist` and runs the installation tests. It checks both the app and the MCP server inside the unpacked ZIP for ad hoc signatures on Apple silicon and Intel. No Apple signing credentials are required. The app is not notarized.
+
+The publish job checks the tag again and uploads `Diffside-<version>.zip` and `Diffside-<version>.zip.sha256`. New beta releases are marked as pre-releases. If a release already exists, the workflow preserves its notes, status and assets. It stops if either file already exists. The Homebrew source archive and tap are managed separately.
+
+To add the app to an existing release, run **Actions → Release macOS app → Run workflow** on `main` and enter the existing tag. The packaging script comes from `main`, so this also works for the first beta. The app and its resources come from the tag. To check a candidate locally, run these commands from the release checkout.
+
+```sh
+./build.sh universal
+./Tests/installation.sh
+./scripts/package-adhoc.sh "v$(./scripts/release-version.sh Info.plist)"
+```
+
+Inspect the files under `.build/adhoc-<version>/`. After publication, download the ZIP and its checksum into an empty directory and run `shasum -a 256 -c Diffside-<version>.zip.sha256` with the actual version. Unzip the app and verify both languages and MCP on a test Mac.
+
 ## Homebrew source releases
 
 Homebrew builds Diffside and its MCP server from a versioned source ZIP on the user’s Mac. Our third-party cask uses Homebrew 7 preflight steps to run `scripts/build-with-clt.sh` in a temporary directory with local ad hoc signing. Homebrew installs the resulting bundle in its configured app directory and manages both command-line links. Preparing a source release requires no signing certificate, Apple submission, GitHub token or CI job.
@@ -23,7 +39,7 @@ For **0.1.0 Beta**, the bundle version is `0.1.0` and the channel is `Beta`. The
 
 Only follow these steps when ready to publish.
 
-1. Tag the same source commit `v1.2.3` and attach the generated source ZIP and checksum to its [GitHub release](https://github.com/denis-egaluev/diffside/releases). Homebrew expects the named asset. GitHub’s automatically generated archives have different names and checksums. Never replace a released archive in place.
+1. Push the version tag for the same source commit and wait for **Release macOS app** to finish. Attach the generated source ZIP and checksum to the [GitHub release](https://github.com/denis-egaluev/diffside/releases). Homebrew expects the named asset. GitHub’s automatically generated archives have different names and checksums. Never replace a released archive in place.
 2. Verify the download against the generated checksum. Put the matching `diffside.rb` in `Casks/` in [denis-egaluev/homebrew-tap](https://github.com/denis-egaluev/homebrew-tap). The ZIP URL and SHA-256 must change together. Use `./scripts/render-source-cask.sh VERSION SHA256` to regenerate the cask from an existing archive.
 3. Run `brew style --cask denis-egaluev/tap/diffside` and `brew audit --cask denis-egaluev/tap/diffside` in a checkout of the updated tap. Publish the tap change only once the archive is reachable.
 4. Test a fresh install and an upgrade from the previous release on separate test setups.
@@ -41,9 +57,9 @@ Check that Diffside appears in Applications with no extra commands. Verify that 
 
 Disconnect clients in the old copy before you quit it. If you used the development formula, run `diffside --unlink` only if you created its Finder shortcut, then `brew uninstall --formula diffside`. For a manual install, move the old copy to the Trash. For a local preview cask, uninstall that cask and untap the local preview. The internal 4.x builds predate 0.1.0 Beta and a normal upgrade will not select a lower version. Install the [public cask](../README.md#install) and reconnect clients once. Review data lives outside the app.
 
-## Optional signed binary distribution
+## Future Developer ID distribution
 
-The following steps cover a possible future distribution channel. Keep the signed binary cask separate from the current source cask.
+Before switching to notarized builds, replace the ad hoc workflow for a new version. Both paths use the same ZIP name. Keep the binary cask separate from the current source cask.
 
 ### Prepare a candidate
 
