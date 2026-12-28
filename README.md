@@ -73,6 +73,10 @@ In the same comparison, saving a local file without changing its contents keeps 
 
 With **Branch Commits** selected, Diffside compares the target branch with the most recent common ancestor of the two branches. Local changes compare your working tree with `HEAD`, including staged, unstaged and untracked files that Git doesn’t ignore. With both filters on, the comparison runs from the merge base to the working tree. Diffside doesn’t fetch remote branches.
 
+For large images, **Difference** counts changed pixels in scaled-down previews. Hover over the count to see how many pixels Diffside compared. **Preview (100%)** enlarges the preview to the original dimensions. Small changes can still go undetected.
+
+<img src="docs/images/preview-en.png" width="580" alt="Difference shows the changed preview pixels and the Preview (100%) zoom label on a sample map.">
+
 To try the sample map, run `./Tests/image-demo.sh "$PWD/.build/Diffside-Image-Demo" en` in a Diffside checkout. Open the generated folder with **⌘O** and compare `saved-route` with `main`.
 
 </details>

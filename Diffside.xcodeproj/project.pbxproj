@@ -56,6 +56,7 @@
 		65471EF339587AE35F27EA42 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1D075F55A63D52CCA955174C /* Cocoa.framework */; };
 		67864EDAB6675EDD76C4FFA0 /* Detail.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61C6E118AA4E2473484316EC /* Detail.swift */; };
 		6939368F2CC2ADC994184D3F /* MCPSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8AD00DCD5F7A650D2D325C9C /* MCPSettings.swift */; };
+		6A4D9A5760594AC6B3F907C8 /* ImageLabels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F8607FF91894033BD482D73 /* ImageLabels.swift */; };
 		6A5857C6CE6A3833EF987C27 /* ImageReview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FF06498DD7CD181CD414BB4 /* ImageReview.swift */; };
 		6BEC9C1F612190468AD24ABD /* ImageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEF6A9F91212A589FE987616 /* ImageTests.swift */; };
 		6E9BE72439F18128E3E3549E /* XcodeTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6263BB6B5BA793AC047EE895 /* XcodeTheme.swift */; };
@@ -81,6 +82,7 @@
 		974A442E5C75CF41E46C6DDA /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1D075F55A63D52CCA955174C /* Cocoa.framework */; };
 		99245BF664A8D4CE353D4C57 /* Discussions.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE30016FA95BCBD71FB5BB1A /* Discussions.swift */; };
 		9925FB940B966A07918240FB /* Integrations.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D2EBD0252AD002973EF91C4 /* Integrations.swift */; };
+		9936CADDD70F4576A00C4D8A /* ImageLabels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F8607FF91894033BD482D73 /* ImageLabels.swift */; };
 		9B3E6CBDD59531BF4874C799 /* ReviewScheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1972DE5068D4D37D44D1D66 /* ReviewScheme.swift */; };
 		9BC1D6FE56EBCCDC3635620A /* ThemeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 268D7849488262E46FC11734 /* ThemeTests.swift */; };
 		9C2981BA5650B4E21FF1D877 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1D075F55A63D52CCA955174C /* Cocoa.framework */; };
@@ -106,6 +108,7 @@
 		CD8285D7F32ECEC909EEF215 /* AppIcon.icns in Resources */ = {isa = PBXBuildFile; fileRef = 4796DC64DAF22BAD4F23407A /* AppIcon.icns */; };
 		D2D9AF85DCCE3E19071E30CE /* IntegrationsPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEAC8484F791D6E0BD6C09D7 /* IntegrationsPane.swift */; };
 		D6878C7469F331C34145C3DD /* Sidebar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 711CF9BE77D07A2CF9C2A320 /* Sidebar.swift */; };
+		D9EB61E4D7D7411195A95E15 /* ImageLabels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F8607FF91894033BD482D73 /* ImageLabels.swift */; };
 		DA0B81B2EAAF876661601F48 /* ImageReview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FF06498DD7CD181CD414BB4 /* ImageReview.swift */; };
 		DA8C4892923B6BCE58BA3025 /* RevisionComparison.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55C066C24F8413DA88AB60FC /* RevisionComparison.swift */; };
 		DD8992C32079726F54466D3E /* ReviewScheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1972DE5068D4D37D44D1D66 /* ReviewScheme.swift */; };
@@ -198,6 +201,7 @@
 		268D7849488262E46FC11734 /* ThemeTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ThemeTests.swift; sourceTree = "<group>"; };
 		2CC3A15838C311CCC6DFAED6 /* WindowTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WindowTests.swift; sourceTree = "<group>"; };
 		2E71818B6074CF46F07BDDC5 /* Benchmark.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Benchmark.swift; sourceTree = "<group>"; };
+		2F8607FF91894033BD482D73 /* ImageLabels.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ImageLabels.swift; sourceTree = "<group>"; };
 		2FF06498DD7CD181CD414BB4 /* ImageReview.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ImageReview.swift; sourceTree = "<group>"; };
 		3A345ED5E66C9ED11615A9A9 /* App.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
 		3B4FCE7D8E9DE8D099877367 /* Diffside.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Diffside.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -395,6 +399,7 @@
 				EE30016FA95BCBD71FB5BB1A /* Discussions.swift */,
 				88D8D35BFC3D97254E26194D /* FeatureTour.swift */,
 				C2D5350D58DE4993BCD13872 /* GeneralPane.swift */,
+				2F8607FF91894033BD482D73 /* ImageLabels.swift */,
 				2FF06498DD7CD181CD414BB4 /* ImageReview.swift */,
 				A615A1B7E2B162790900A202 /* InlineReview.swift */,
 				5D2EBD0252AD002973EF91C4 /* Integrations.swift */,
@@ -807,6 +812,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				067052A12E5839C56A4FE4E2 /* ReviewScheme.swift in Sources */,
+				9936CADDD70F4576A00C4D8A /* ImageLabels.swift in Sources */,
 				9925FB940B966A07918240FB /* Integrations.swift in Sources */,
 				8F9EF5F02160A0B17B15A695 /* MCPSettings.swift in Sources */,
 				7BBA0EECF66C2CB898677636 /* ReviewerProfile.swift in Sources */,
@@ -837,6 +843,7 @@
 				99245BF664A8D4CE353D4C57 /* Discussions.swift in Sources */,
 				0928E167A15445A9F16A5DF8 /* FeatureTour.swift in Sources */,
 				711780F95CED2A23337C74FF /* GeneralPane.swift in Sources */,
+				D9EB61E4D7D7411195A95E15 /* ImageLabels.swift in Sources */,
 				DA0B81B2EAAF876661601F48 /* ImageReview.swift in Sources */,
 				4335316E46D40B659CFBCAF0 /* InlineReview.swift in Sources */,
 				2C3A8C82545E7DFE04A4A886 /* Integrations.swift in Sources */,
@@ -872,6 +879,7 @@
 				4B0DAF8AEAC0701E3CF3EA76 /* Discussions.swift in Sources */,
 				EBB55AFC0B7264D1E6141F3A /* FeatureTour.swift in Sources */,
 				4A4284FBF0DCE0C1F77F5CAE /* GeneralPane.swift in Sources */,
+				6A4D9A5760594AC6B3F907C8 /* ImageLabels.swift in Sources */,
 				6A5857C6CE6A3833EF987C27 /* ImageReview.swift in Sources */,
 				32097C1DC2431750E34996E5 /* InlineReview.swift in Sources */,
 				E9E5DCE1FBB0BE4A610BF186 /* Integrations.swift in Sources */,

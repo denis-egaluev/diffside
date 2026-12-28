@@ -257,7 +257,8 @@
 "Выберите место на новом изображении для метки или выделите область мышью. Стрелки перемещают метку, ⇧ со стрелками меняет размер, ⌥ увеличивает шаг до 10 пикселей. Нажмите ↩, чтобы написать комментарий." = "Click the new image to place a pin or drag to select an area. Use the arrow keys to move, hold Shift to resize, or hold Option to move 10 pixels at a time. Press Return to comment.";
 "Метки скрыты" = "Pins Hidden";
 "Вписать в окно" = "Zoom to Fit";
-"Масштаб 100%" = "Actual Size (100%)";
+"Превью (100 %)" = "Preview (100%)";
+"Оригинал (100 %)" = "Original (100%)";
 "Показать метки" = "Show Pins";
 "Скрыть метки" = "Hide Pins";
 "Масштаб и метки" = "Zoom and Pins";
@@ -343,8 +344,11 @@
 "Diffside сравнивает уменьшенные копии изображений." = "Diffside is comparing scaled-down versions of these images.";
 "Не удалось показать изображение" = "Couldn’t Display Image";
 "Все пиксели совпадают" = "The images are identical";
-"Изменено пикселей · %@" = "Changed pixels · %@";
-"Изменено пикселей — %lld из %lld" = "Changed pixels, %lld of %lld";
+"Превью совпадают" = "The previews match";
+"Изменено пикселей · %@ (%@)" = "Changed pixels · %@ (%@)";
+"Изменено пикселей в превью · %@ (%@)" = "Changed preview pixels · %@ (%@)";
+"Изменено пикселей — %@ из %@" = "Changed pixels, %@ of %@";
+"Изменено пикселей в превью — %@ из %@" = "Changed preview pixels, %@ of %@";
 "Подсветка" = "Highlight";
 "Непрозрачность подсветки" = "Highlight opacity";
 "Непрозрачность подсветки различий" = "Adjust the opacity of highlighted differences";

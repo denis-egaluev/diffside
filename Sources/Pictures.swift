@@ -50,11 +50,20 @@ struct Pictures: View {
   var body: some View {
     VStack(spacing: 0) {
       if let pair {
-        GeometryReader { area in
-          if prepared.actualSize {
-            magnified(pair, area: area.size)
-          } else {
-            presentation(pair, area: area.size)
+        VStack(spacing: 0) {
+          GeometryReader { area in
+            if prepared.actualSize {
+              magnified(pair, area: area.size)
+            } else {
+              presentation(pair, area: area.size)
+            }
+          }
+          if pair.both && m.imageMode == .difference {
+            if prepared.placing {
+              differenceControls(pair).hidden()
+            } else {
+              differenceControls(pair)
+            }
           }
         }.padding(18)
         if let message = comparisonError, m.imageMode == .difference {
@@ -151,11 +160,8 @@ struct Pictures: View {
     -> some View
   {
     let separate = pair.both && m.imageMode == .sideBySide
-    let controls = pair.both && m.imageMode == .difference
     let canvas =
-      exact
-      ?? size(
-        pair, separate ? (area.width - 22) / 2 : area.width, area.height - (controls ? 77 : 31))
+      exact ?? size(pair, separate ? (area.width - 22) / 2 : area.width, area.height - 31)
     VStack(spacing: 0) {
       Spacer(minLength: 0)
       if separate, let a = pair.old, let b = pair.new {
@@ -166,14 +172,13 @@ struct Pictures: View {
       } else if let a = pair.old, let b = pair.new {
         if prepared.placing {
           version(b, before: false, pair: pair, canvas: canvas)
-          if controls { differenceControls.hidden() }
         } else {
           HStack {
             caption(a, before: true)
             Spacer(minLength: 8)
             caption(b, before: false)
           }.frame(width: max(canvas.width, min(area.width, 300))).padding(.bottom, 9)
-          if controls {
+          if m.imageMode == .difference {
             ZStack {
               plane(a, pair, canvas).brightness(-0.15)
               plane(b, pair, canvas).brightness(-0.15).opacity(0.5)
@@ -185,7 +190,6 @@ struct Pictures: View {
               }
             }.modifier(PhotoSurface())
               .overlay(alignment: .topLeading) { points(pair, canvas) }
-            differenceControls
           } else {
             wipe(a, b, pair, canvas)
               .overlay(alignment: .topLeading) {
@@ -200,25 +204,31 @@ struct Pictures: View {
     }.frame(width: area.width, height: area.height)
   }
 
-  private var differenceControls: some View {
-    HStack(spacing: 9) {
+  private func differenceControls(_ pair: PicturePair) -> some View {
+    let summary = HStack(spacing: 9) {
       if let result = difference {
+        let labels = pair.differenceLabels(for: result)
         Circle().fill(Color(red: 1, green: 0.215, blue: 0.475)).frame(width: 8, height: 8)
-        Text(result.changed == 0 ? String(localized: "Все пиксели совпадают") : String(localized: "Изменено пикселей · \(percent(result))"))
-          .monospacedDigit().help("Изменено пикселей — \(result.changed) из \(result.total)")
+        Text(labels.summary).monospacedDigit().help(labels.detail)
       }
-      Spacer(minLength: 6)
+    }
+    let highlight = HStack(spacing: 9) {
       Text("Подсветка").accessibilityHidden(true)
       Slider(value: $m.highlightOpacity, in: 0...1)
         .controlSize(.small).frame(maxWidth: 125).accessibilityLabel("Непрозрачность подсветки")
         .help("Непрозрачность подсветки различий")
-    }.font(.callout).foregroundStyle(.secondary).frame(maxWidth: 440).padding(.top, 15)
-  }
-
-  private func percent(_ value: PicturePair.Difference) -> String {
-    let part = Double(value.changed) / Double(value.total)
-    if part < 0.0001 { return "< 0,01 %" }
-    return part.formatted(.percent.precision(.fractionLength(0...2)))
+    }
+    return ViewThatFits(in: .horizontal) {
+      HStack {
+        summary
+        Spacer(minLength: 12)
+        highlight
+      }.padding(.top, 15)
+      VStack(spacing: 4) {
+        summary
+        highlight
+      }.padding(.top, 9)
+    }.font(.callout).foregroundStyle(.secondary).frame(maxWidth: 540)
   }
 
   private func version(_ picture: DiffsideCore.PreviewImage, before: Bool, pair: PicturePair, canvas: CGSize)

@@ -3,6 +3,63 @@ import DiffsideCore
 import AppKit
 
 struct ImageTests {
+  @Test("Difference and zoom labels distinguish original pixels from preview pixels")
+  func imageLabels() throws {
+    func png(_ width: Int, red: UInt8) throws -> Data {
+      let height = width / 2
+      let bitmap = try #require(CGContext(
+        data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+      bitmap.setFillColor(red: 0, green: 0, blue: 0, alpha: 1)
+      bitmap.fill(CGRect(x: 0, y: 0, width: width, height: height))
+      bitmap.setFillColor(red: CGFloat(red) / 255, green: 0, blue: 0, alpha: 1)
+      bitmap.fill(CGRect(x: 1, y: 1, width: 1, height: 1))
+      let image = try #require(bitmap.makeImage())
+      return try #require(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
+    }
+
+    let small = try png(640, red: 0)
+    let original = try PicturePair(before: small, after: png(640, red: 1))
+    let pixel = try original.difference()
+    try #require(!original.reduced && pixel.changed == 1 && pixel.total == 640 * 320)
+    let identical = try PicturePair(before: small, after: small)
+    let unchanged = try identical.difference()
+
+    let black = try png(4096, red: 0)
+    let previews = try PicturePair(before: black, after: png(4096, red: 1))
+    let match = try previews.difference()
+    try #require(previews.reduced && match.changed == 0 && match.total == 2560 * 1280)
+    let visible = try PicturePair(before: black, after: png(4096, red: 255))
+    let mark = try visible.difference()
+    try #require(mark.changed > 0)
+
+    for language in ["en", "ru"] {
+      let url = Fixtures.tests.deletingLastPathComponent()
+        .appendingPathComponent("Resources/\(language).lproj")
+      let bundle = try #require(Bundle(url: url))
+      let en = language == "en"
+      #expect(original.zoomLabel(bundle: bundle) == (en ? "Original (100%)" : "Оригинал (100 %)"))
+      #expect(previews.zoomLabel(bundle: bundle) == (en ? "Preview (100%)" : "Превью (100 %)"))
+      let full = original.differenceLabels(for: pixel, bundle: bundle)
+      #expect(full.summary.hasPrefix(en ? "Changed pixels · 1 (< " : "Изменено пикселей · 1 (< "))
+      let exact = en ? "Changed pixels, 1 of " : "Изменено пикселей — 1 из "
+      #expect(full.detail == exact + pixel.total.formatted())
+      let same = identical.differenceLabels(for: unchanged, bundle: bundle)
+      #expect(same.summary == (en ? "The images are identical" : "Все пиксели совпадают"))
+
+      let zero = previews.differenceLabels(for: match, bundle: bundle)
+      #expect(zero.summary == (en ? "The previews match" : "Превью совпадают"))
+      let changed = visible.differenceLabels(for: mark, bundle: bundle)
+      let prefix = en ? "Changed preview pixels" : "Изменено пикселей в превью"
+      #expect(changed.summary.hasPrefix("\(prefix) · \(mark.changed) "))
+      let separator = en ? ", " : " — "
+      let of = en ? " of " : " из "
+      #expect(zero.detail == prefix + separator + "0" + of + match.total.formatted())
+      #expect(changed.detail == prefix + separator + mark.changed.formatted() + of + mark.total.formatted())
+    }
+  }
+
   @Test("Pixel masks, dimensions, opacity and image annotations")
   func compareImages() throws {
     func png(_ w: Int, _ h: Int, mark: Double? = nil) throws -> Data {

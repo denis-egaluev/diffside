@@ -50,7 +50,7 @@ struct ImageReviewBar: View {
         .frame(height: CGFloat(min(threads.whole.count, 2)) * 32)
         Divider()
       }
-      if prepared.pair != nil {
+      if let pair = prepared.pair {
         HStack(spacing: 12) {
           if prepared.placing {
             if let cursor = prepared.cursor {
@@ -68,24 +68,30 @@ struct ImageReviewBar: View {
             Spacer(minLength: 0)
             Button("Отмена  ⎋") { prepared.placing = false }.fixedSize()
           } else {
-            if prepared.pair?.new != nil {
+            let zoom = pair.zoomLabel()
+            if pair.new != nil {
               Button("Точка или область", systemImage: "scope") { m.beginImageComment() }
+                .fixedSize()
                 .help(
                   "Выберите место на новом изображении для метки или выделите область мышью. Стрелки перемещают метку, ⇧ со стрелками меняет размер, ⌥ увеличивает шаг до 10 пикселей. Нажмите ↩, чтобы написать комментарий."
                 )
             }
             Spacer(minLength: 0)
             if prepared.actualSize || prepared.hidePins {
-              Text(
-                [prepared.actualSize ? "100%" : nil, prepared.hidePins ? String(localized: "Метки скрыты") : nil]
-                  .compactMap { $0 }.joined(separator: " · ")
-              ).font(.caption).foregroundStyle(.secondary)
+              let status = [
+                prepared.actualSize ? zoom : nil,
+                prepared.hidePins ? String(localized: "Метки скрыты") : nil,
+              ].compactMap { $0 }
+              ViewThatFits(in: .horizontal) {
+                Text(status.joined(separator: " · "))
+                Text(status.joined(separator: "\n")).lineLimit(2).multilineTextAlignment(.trailing)
+              }.font(.caption).foregroundStyle(.secondary)
             }
             Menu {
-              Button(prepared.actualSize ? String(localized: "Вписать в окно") : String(localized: "Масштаб 100%")) {
+              Button(prepared.actualSize ? String(localized: "Вписать в окно") : zoom) {
                 prepared.actualSize.toggle()
               }
-              if prepared.pair?.new != nil {
+              if pair.new != nil {
                 Button(prepared.hidePins ? String(localized: "Показать метки") : String(localized: "Скрыть метки")) {
                   prepared.hidePins.toggle()
                 }
