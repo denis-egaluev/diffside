@@ -175,6 +175,16 @@ func runScale() async {
       try await show(large)
       print("Large file", m.patch.rows.count, "rows", Int(now() - started), "ms", peak(), "MiB")
       try expect(m.patch.rows.count == 12001, "large text")
+      var searchTimes = [Double]()
+      for query in ["l", "la", "largeLine1", "largeLine11999", "largeLine", ""] {
+        let start = now()
+        m.navigator.query = query
+        searchTimes.append(now() - start)
+        if query == "largeLine11999" { try expect(m.navigator.total == 1, "unique large match") }
+        if query == "largeLine" { try expect(m.navigator.total == 12000, "all large matches") }
+      }
+      try expect(m.navigator.total == 0, "clear large search")
+      summary("large file search", searchTimes)
       let huge = m.files.firstIndex { $0.path == "OverLimit.txt" }!
       m.select(huge)
       try await wait("size guard") { m.selection == huge && m.preview?.note != nil }
@@ -188,6 +198,14 @@ func runScale() async {
       try await changed { m.resetFileFilters() }
       try expect(!m.hasFileFilters && m.visible == [indices[0]], "reset respects file search")
       try at(2155)
+      var filterTimes = [Double]()
+      for query in ["S", "Sou", "Source00", "Source0000", "Source", ""] {
+        let start = now()
+        m.filter = query
+        filterTimes.append(now() - start)
+      }
+      try await wait("cleared filter") { m.visible.count == 1004 && ready(indices[0]) }
+      summary("file filter", filterTimes)
       print("Combined filters and scroll restoration passed. Peak app RSS", peak(), "MiB")
     }
     print("Scale checks passed")
