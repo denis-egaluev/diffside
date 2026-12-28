@@ -11,9 +11,10 @@ final class Stdio {
   private let output = Pipe()
   private var buffer = Data()
 
-  init(executable: URL, database: URL) throws {
+  init(executable: URL, database: URL, queueOnly: Bool = false) throws {
     process.executableURL = executable
     process.environment = ReviewClient.environment(database: database)
+    if queueOnly { process.environment?["DIFFSIDE_TEST_QUEUE_ONLY"] = "1" }
     process.standardInput = input
     process.standardOutput = output
     try process.run()

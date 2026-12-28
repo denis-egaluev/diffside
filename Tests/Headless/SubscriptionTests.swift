@@ -1,3 +1,4 @@
+import SQLite3
 import Testing
 import DiffsideCore
 import Darwin
@@ -167,4 +168,45 @@ func subscriptions() throws {
   let summary = try client.payload(client.result(23))
   try #require((summary["reviews"] as? [Packet])?.isEmpty == true, "list_reviews stays responsive")
   print("Subscriptions, cancellation, draft privacy, scoped delivery and pagination passed")
+}
+
+@Test("While the window is opening, MCP still handles pings and cancellation")
+func pendingWindow() throws {
+  let fixture = try Fixtures("comments")
+  defer { fixture.remove() }
+  let url = fixture.folder.appendingPathComponent("window.sqlite3")
+  let store = try ReviewStore(url: url)
+  let stream = try Stdio(executable: Fixtures.helper, database: url, queueOnly: true)
+  defer { stream.close() }
+  let path = fixture.folder.appendingPathComponent("comments").path
+  try stream.send(1, "initialize", ["protocolVersion": "2025-11-25"])
+  _ = try stream.result(1)
+  try stream.send(nil, "notifications/initialized")
+
+  // A ping acts as a barrier. Its reply must arrive before the open_diff response.
+  func open(_ id: Int) throws -> String {
+    try stream.send(id, "tools/call", [
+      "name": "open_diff", "arguments": ["worktree": path, "base": "main"],
+    ])
+    try stream.send(id + 1, "ping")
+    _ = try stream.result(id + 1)
+    var connection: OpaquePointer?
+    try #require(sqlite3_open_v2(url.path, &connection, SQLITE_OPEN_READONLY, nil) == SQLITE_OK)
+    defer { sqlite3_close(connection) }
+    var query: OpaquePointer?
+    try #require(sqlite3_prepare_v2(connection, "SELECT id FROM navigation", -1, &query, nil) == SQLITE_OK)
+    defer { sqlite3_finalize(query) }
+    try #require(sqlite3_step(query) == SQLITE_ROW)
+    return String(cString: sqlite3_column_text(query, 0))
+  }
+
+  let first = try open(2)
+  try stream.send(nil, "notifications/cancelled", ["requestId": 2])
+  try stream.send(4, "ping")
+  _ = try stream.result(4)
+  #expect(try !store.pending(first))
+  let second = try open(5)
+  #expect(try store.consume(second)?.scope.worktree == path)
+  let result = try stream.payload(stream.result(5))
+  #expect(result["accepted"] as? Bool == true)
 }

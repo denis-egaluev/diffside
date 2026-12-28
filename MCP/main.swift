@@ -176,48 +176,6 @@ func publicThread(_ thread: ReviewThread, reviewID: String) throws -> JSON {
   return item
 }
 
-private func present(_ target: ReviewTarget, db: ReviewStore) throws {
-  let executable = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
-  let bundle = executable.deletingLastPathComponent().deletingLastPathComponent()
-    .deletingLastPathComponent()
-  #if UI_TEST
-    let identifier = "local.diffside.mac.tests"
-  #else
-    let identifier = "local.diffside.mac"
-  #endif
-  guard bundle.pathExtension == "app", Bundle(url: bundle)?.bundleIdentifier == identifier,
-    executable == bundle.appendingPathComponent("Contents/MacOS/\(ReviewTarget.helperName)")
-  else {
-    throw Problem(String(localized: "Чтобы открыть окно, запустите сервер MCP из установленного приложения Diffside.app."))
-  }
-  let token = try db.enqueue(target)
-  let task = Process()
-  task.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-  var options = ["-a", bundle.path]
-  #if UI_TEST
-    if let path = ProcessInfo.processInfo.environment["DIFFSIDE_TEST_DB"] {
-      options += ["--env", "DIFFSIDE_TEST_DB=" + path]
-    }
-  #endif
-  task.arguments = options + ["-u", "\(ReviewTarget.scheme)://show/\(token)"]
-  task.standardInput = FileHandle.nullDevice
-  task.standardOutput = FileHandle.nullDevice
-  do {
-    try task.run()
-    task.waitUntilExit()
-    if task.terminationStatus == 0 {
-      for _ in 0..<120 {
-        if try !db.pending(token) { return }
-        Thread.sleep(forTimeInterval: 0.05)
-      }
-    }
-    throw Problem(String(localized: "Diffside не подтвердил получение запроса. Проверьте версию приложения и перезапустите клиент."))
-  } catch {
-    _ = try? db.consume(token)
-    throw error
-  }
-}
-
 func invoke(_ name: String, _ args: JSON, db: ReviewStore, clientName: String?) throws
   -> Any
 {
@@ -285,14 +243,13 @@ func invoke(_ name: String, _ args: JSON, db: ReviewStore, clientName: String?) 
       result["scope"] = try value(target.scope)
       return result
     }
-    try present(target, db: db)
     var result: JSON = ["accepted": true, "scope": try value(target.scope), "mode": target.mode]
     if let anchor = target.anchor {
       result["path"] = anchor.path
       result["line"] = anchor.line
       result["start_line"] = anchor.startLine
     }
-    return result
+    return Presentation(target: target, response: result)
   case "list_threads":
     let root = try worktree()
     let branch = args["branch"] == nil ? nil : try string("branch")
@@ -391,6 +348,20 @@ func sendToolError(_ id: Any, _ error: Error) {
   private var store: ReviewStore?
   private var client: String?
   private let subscriptions = Subscriptions()
+  private var presentations = [String: PendingPresentation]()
+
+  private func pollPresentations(_ db: ReviewStore) {
+    for (key, pending) in presentations {
+      do {
+        guard try pending.acknowledged(in: db) else { continue }
+        try sendTool(pending.id, pending.response, client: client)
+      } catch {
+        pending.cancel(in: db)
+        sendToolError(pending.id, error)
+      }
+      presentations.removeValue(forKey: key)
+    }
+  }
 
   private func database() throws -> ReviewStore {
     if let store { return store }
@@ -414,6 +385,9 @@ func sendToolError(_ id: Any, _ error: Error) {
     guard let id = request["id"] else {
       if method == "notifications/cancelled", let cancelled = params["requestId"] {
         subscriptions.cancel(cancelled)
+        if let store {
+          presentations.removeValue(forKey: requestKey(cancelled))?.cancel(in: store)
+        }
       }
       return
     }
@@ -421,6 +395,10 @@ func sendToolError(_ id: Any, _ error: Error) {
     switch method {
     case "initialize":
       subscriptions.reset()
+      if let store {
+        for pending in presentations.values { pending.cancel(in: store) }
+        presentations.removeAll()
+      }
       let info = params["clientInfo"] as? JSON
       client = MCPClient.displayName(
         name: info?["name"] as? String, title: info?["title"] as? String)
@@ -464,7 +442,13 @@ func sendToolError(_ id: Any, _ error: Error) {
       do {
         let args = params["arguments"] as? JSON ?? [:]
         let response = try invoke(name, args, db: database(), clientName: client)
-        if try !subscriptions.park(id: id, name: name, args: args, result: response) {
+        if let presentation = response as? Presentation {
+          let key = requestKey(id)
+          guard presentations.count < 8, presentations[key] == nil else {
+            throw Problem("Check that the request ID is unique and fewer than 8 windows are pending.")
+          }
+          presentations[key] = try presentation.launch(id: id, db: database())
+        } else if try !subscriptions.park(id: id, name: name, args: args, result: response) {
           try sendTool(id, response, client: client)
         }
       } catch { sendToolError(id, error) }
@@ -481,7 +465,7 @@ func sendToolError(_ id: Any, _ error: Error) {
     var bytes = [UInt8](repeating: 0, count: 65536)
     var buffer = Data()
     while true {
-      let ready = poll(&input, 1, subscriptions.watching ? 100 : -1)
+      let ready = poll(&input, 1, presentations.isEmpty ? (subscriptions.watching ? 100 : -1) : 50)
       if ready < 0 {
         if errno == EINTR { continue }
         break
@@ -496,10 +480,21 @@ func sendToolError(_ id: Any, _ error: Error) {
           buffer.removeSubrange(...end)
         }
       }
-      if let store { autoreleasepool { subscriptions.tick(store, client: client) } }
+      if let store {
+        autoreleasepool {
+          pollPresentations(store)
+          subscriptions.tick(store, client: client)
+        }
+      }
     }
     if !buffer.isEmpty { handle(buffer) }
-    if let store { subscriptions.tick(store, client: client, finishing: true) }
+    if let store {
+      subscriptions.tick(store, client: client, finishing: true)
+      while !presentations.isEmpty {
+        pollPresentations(store)
+        if !presentations.isEmpty { Thread.sleep(forTimeInterval: 0.05) }
+      }
+    }
   }
 }
 

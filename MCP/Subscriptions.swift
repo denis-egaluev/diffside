@@ -61,6 +61,11 @@ struct ThreadFeed {
   }
 }
 
+func requestKey(_ id: Any) -> String {
+  if let string = id as? String { return "s:" + string }
+  return "n:" + String(describing: id)
+}
+
 final class Subscriptions {
   private struct Listener {
     let feed: ThreadFeed
@@ -83,12 +88,7 @@ final class Subscriptions {
     version = nil
   }
 
-  private func key(_ id: Any) -> String {
-    if let string = id as? String { return "s:" + string }
-    return "n:" + String(describing: id)
-  }
-
-  func cancel(_ id: Any) { pending.removeValue(forKey: key(id)) }
+  func cancel(_ id: Any) { pending.removeValue(forKey: requestKey(id)) }
 
   func resource(_ method: String, uri: String, db: ReviewStore) throws -> JSON {
     let feed = try ThreadFeed(uri: uri)
@@ -129,10 +129,10 @@ final class Subscriptions {
     if hasResults(name, page) { return false }
     var next = args
     if name == "watch_threads" { next["cursor"] = page["cursor"] }
-    guard pending.count < 32, pending[key(id)] == nil else {
+    guard pending.count < 32, pending[requestKey(id)] == nil else {
       throw Problem("Check that the request ID is unique and fewer than 32 requests are pending.")
     }
-    pending[key(id)] = Pending(
+    pending[requestKey(id)] = Pending(
       id: id, name: name, args: next,
       deadline: ProcessInfo.processInfo.systemUptime + Double(seconds))
     return true

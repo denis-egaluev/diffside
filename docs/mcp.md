@@ -48,6 +48,10 @@ Use separate worktrees when agents are changing different branches at the same t
 
 ### Open a comparison
 
+`open_diff` waits up to six seconds for the app to accept the navigation request. The server continues processing pings, notifications and cancellations while the window opens. Cancelling a pending request withdraws its unconsumed token. It cannot undo a navigation the app already accepted.
+
+`get_review` returns up to 20 published threads per page in insertion order. Pass `next_offset` as `offset` with the same `include_resolved` value until the response omits `next_offset`. The filter applies before pagination.
+
 Here is an example of `open_diff` on a sample project.
 
 ```json
