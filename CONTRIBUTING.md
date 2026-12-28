@@ -35,7 +35,7 @@ Window and automation tests need an unlocked graphical session. Let the test win
 - `Shared/` keeps the app and helper on the same URL scheme. The test pair uses its own scheme and identifiers.
 - `Tests/` contains Swift Testing suites, window checks, and fixture scripts. `Resources/` contains the app icon, English and Russian strings, and tour frames.
 
-When adding a Swift file to the app, include it in both `Diffside` and `DiffsideHarness`. Server sources belong to both MCP targets. Swift Package Manager picks up new files in the core package automatically.
+Xcode tracks `Sources/`, `MCP/` and `Shared/` as synchronized folders. Add app and server files to the corresponding folder to include them in both production and test builds. Keep test-only drivers under `Tests/`. Swift Package Manager discovers core sources automatically. The Xcode configuration is `Diffside.xcodeproj/project.xcproj`.
 
 ### What runs on a pull request?
 
