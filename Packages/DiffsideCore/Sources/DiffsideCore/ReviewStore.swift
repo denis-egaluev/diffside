@@ -189,7 +189,7 @@ public struct DiscussionSummary: Codable, Sendable {
   public let updated: Date
 }
 
-// One connection per process. Every mutation reloads the latest thread after taking
+// One connection per reader or serialized writer. Every mutation reloads the latest thread after taking
 // SQLite's write lock; a stale UI snapshot can never replace an agent's response.
 public final class ReviewStore {
   private let db: OpaquePointer
@@ -597,17 +597,33 @@ public final class ReviewStore {
   }
 
   // Replies update timestamps while an agent reads the next page. Keep insertion order.
-  public func published(_ id: String, includeResolved: Bool) throws -> Discussion {
+  public func published(
+    _ id: String, includeResolved: Bool, offset: Int = 0, limit: Int? = nil
+  ) throws -> Discussion {
+    // One SQLite snapshot for the existence check, visible count and page. Never
+    // read private payloads. An all-resolved review still has a valid empty page.
+    let filter = includeResolved ? "" : " AND resolved=0"
     let rows = try run(
       """
-      SELECT reviews.scope,threads.payload FROM reviews JOIN threads ON reviews.id=threads.review
-      WHERE reviews.id=? AND published=1 ORDER BY threads.rowid
-      """, [id])
+      WITH page AS (
+        SELECT rowid AS position, payload FROM threads
+        WHERE review=?1 AND published=1\(filter)
+        ORDER BY rowid LIMIT ?2 OFFSET ?3
+      )
+      SELECT reviews.scope,
+             (SELECT COUNT(*) FROM threads WHERE review=?1 AND published=1\(filter)),
+             page.payload
+      FROM reviews LEFT JOIN page ON 1
+      WHERE reviews.id=?1 AND EXISTS (SELECT 1 FROM threads WHERE review=?1 AND published=1)
+      ORDER BY page.position
+      """, [id, String(limit ?? -1), String(offset)])
     guard let row = rows.first else { throw Problem(String(localized: "Опубликованное ревью с таким ID не найдено.")) }
+    guard let count = Int(row[1]), (0...count).contains(offset) else {
+      throw Problem("The offset exceeds the thread count. Read the review again with offset=0.")
+    }
     let scope = try decode(DiscussionScope.self, row[0])
-    let items = try rows.map { try decode(ReviewThread.self, $0[1]) }
-    return Discussion(
-      id: id, scope: scope, threads: items.filter { includeResolved || !$0.resolved })
+    let threads = try rows.filter { !$0[2].isEmpty }.map { try decode(ReviewThread.self, $0[2]) }
+    return Discussion(id: id, scope: scope, threads: threads)
   }
 
   public func agentReply(

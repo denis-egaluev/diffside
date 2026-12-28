@@ -324,16 +324,14 @@ func invoke(_ name: String, _ args: JSON, db: ReviewStore, clientName: String?) 
       }
     }
     let offset = try integer("offset")
-    var review = try db.published(
-      id("review_id"), includeResolved: args["include_resolved"] as? Bool ?? false)
-    let count = review.threads.count
-    guard offset <= count else { throw Problem("The offset exceeds the thread count. Read the review again with offset=0.") }
-    review.threads = Array(review.threads.dropFirst(offset).prefix(20))
+    let review = try db.published(
+      id("review_id"), includeResolved: args["include_resolved"] as? Bool ?? false,
+      offset: offset, limit: 21)
     var result: JSON = [
       "id": review.id, "scope": try value(review.scope),
-      "threads": try review.threads.map { try publicThread($0, reviewID: review.id) },
+      "threads": try review.threads.prefix(20).map { try publicThread($0, reviewID: review.id) },
     ]
-    if offset + 20 < count { result["next_offset"] = offset + 20 }
+    if review.threads.count > 20 { result["next_offset"] = offset + 20 }
     return result
   case "reply":
     return try value(
