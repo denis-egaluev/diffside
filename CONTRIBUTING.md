@@ -16,12 +16,20 @@ The regular app shares settings and reviews with an installed copy. The test tar
 
 | Command | What it runs |
 | --- | --- |
-| `./test.sh` | Swift Testing unit and integration tests. No app window opens. |
-| `./test.sh windows` | The complete AppKit review workflow, including focus, pixel checks, MCP replies, images and tabs. |
+| `./test.sh` | Parallel Swift Testing unit and integration tests, including MCP pagination, cancellation and pending window requests. No app window opens. |
+| `./test.sh windows` | Independent AppKit scenarios for focus, pixels, MCP replies, images and tabs, plus database failure and retry tests. |
 | `./test.sh ui` | Swift Testing and XCUIAutomation driving the app from a separate process. |
 | `./test.sh all` | All three test targets in the Diffside plan. |
 | `./build.sh` | A locally signed release at `.build/Diffside.app` for the current Mac. |
 | `./Tests/installation.sh` | Installation and upgrade checks using the release build and a temporary directory. |
+
+Run an individual window scenario from the Test navigator or pass its name to Xcode. For example, this runs only the test of line selection and discussion replies.
+
+```sh
+xcodebuild test -project Diffside.xcodeproj -scheme DiffsideHarness -testPlan Diffside \
+  -destination "platform=macOS,arch=$(uname -m)" -derivedDataPath "$PWD/.build/Xcode" \
+  -only-testing:DiffsideWindowTests/WindowTests/discussions
+```
 
 Run `./Tests/homebrew.sh` to check the launcher and source cask in a disposable home. The [release guide](docs/releases.md) covers the source ZIP, checksums and Homebrew cask.
 
@@ -50,13 +58,22 @@ New here? Check the [good first issues](https://github.com/denis-egaluev/diffsid
 open -n -a "$PWD/.build/Diffside.app" "$PWD/.build/Diffside-Image-Demo"
 ```
 
-The demo script creates a new repository and refuses to overwrite an existing one. Reuse it across builds. Compare `saved-route` with `main`. Try both text layouts, an image pin, and a draft. For large changes to navigation or rendering, `./Tests/scale.sh` runs a separate windowed test with over a thousand files.
+The demo script creates a new repository and refuses to overwrite an existing one. Reuse it across builds. Compare `saved-route` with `main`. Try both text layouts, an image pin, and a draft. For navigation or rendering changes, `./Tests/scale.sh` runs a separate windowed test with 1,004 files, a large search, fast typing and a file switch. It reports selection-to-draw timings, input handler times and peak RSS. Run `./build.sh` afterwards to restore the normal app.
 
 ### Change text or the tour
 
 Update both `Resources/en.lproj` and `Resources/ru.lproj`. Keep format arguments compatible. Check the result in both languages and look for clipped labels in narrow windows.
 
 To regenerate tour frames on a Retina display, run `./Tests/tour-shots.sh en` and `./Tests/tour-shots.sh ru`. These scripts use sample projects. Check the cursor positions in `Sources/Onboarding/TourDemo.swift` and run `./build.sh` again to restore the normal build.
+
+To compare Russian keys extracted from the app, helper and Core with both translations, compile the full plan first.
+
+```sh
+xcodebuild -quiet build-for-testing -project Diffside.xcodeproj -scheme DiffsideHarness \
+  -testPlan Diffside -destination "platform=macOS,arch=$(uname -m)" \
+  -derivedDataPath "$PWD/.build/Xcode" SWIFT_EMIT_LOC_STRINGS=YES
+python3 Tests/check-localizations.py
+```
 
 ### Regenerate the icon
 
