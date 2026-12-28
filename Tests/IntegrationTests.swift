@@ -193,3 +193,65 @@ struct IntegrationTests {
     }
   }
 }
+
+struct ClientProcessTests {
+  private func shell(_ script: String) -> Process {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/bin/bash")
+    process.arguments = ["-c", script]
+    process.environment = ["PATH": "/usr/bin:/bin"]
+    process.standardInput = FileHandle.nullDevice
+    return process
+  }
+
+  @Test("Drain either full pipe before the client exits", arguments: [0, 1])
+  func fullPipes(exit: Int) throws {
+    let process = shell("""
+      printf '%1048576s' '' >&2
+      printf '%1048576s' ''
+      printf 'ok'
+      printf 'error' >&2
+      exit \(exit)
+      """)
+    let (success, bytes) = try ClientProcess.run(process, capture: true)
+    #expect(success == (exit == 0))
+    #expect(bytes.count == 1_048_576 + (success ? 2 : 5))
+    #expect(String(decoding: bytes.suffix(success ? 2 : 5), as: UTF8.self) == (success ? "ok" : "error"))
+  }
+
+  @Test("Reject oversized output without returning partial settings")
+  func oversized() {
+    #expect(throws: IntegrationIssue.outputLimit) {
+      try ClientProcess.run(shell("printf '%4096s' ''"), capture: true, limit: 1024)
+    }
+  }
+
+  @Test("A silent client cannot block discovery indefinitely", arguments: [false, true])
+  func timeout(capture: Bool) {
+    let process = shell("exec sleep 10")
+    #expect(throws: IntegrationIssue.timeout) {
+      try ClientProcess.run(process, capture: capture, timeout: .milliseconds(150))
+    }
+    #expect(!process.isRunning)
+  }
+
+  @Test("Large valid Codex settings remain discoverable")
+  func largeSettings() async throws {
+    let fixture = try Fixtures()
+    defer { fixture.remove() }
+    let home = IntegrationHome(home: fixture.folder)
+    try FileManager.default.createDirectory(at: home.codexHome, withIntermediateDirectories: false)
+    try Data("# fixture".utf8).write(to: home.config(.codex))
+    let cli = home.home.appendingPathComponent("codex")
+    let helper = home.home.appendingPathComponent("helper")
+    let script = """
+      #!/bin/bash
+      printf '{"enabled":true,"transport":{"command":"%s/helper"}}' "$HOME"
+      printf '%1048576s' ''
+      """
+    try Data(script.utf8).write(to: cli)
+    try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: cli.path)
+    let service = IntegrationService(profile: home, helper: helper, directories: [home.home], apps: [:])
+    #expect(await service.scan().first?.state == .configured)
+  }
+}

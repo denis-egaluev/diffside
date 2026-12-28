@@ -176,6 +176,7 @@
         {
           "target": "DiffsideTests",
           "inclusions": [
+            "ClientProcess.swift",
             "ImageLabels.swift",
             "Integrations.swift",
             "MCPSettings.swift",

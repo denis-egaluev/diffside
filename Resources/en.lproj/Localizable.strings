@@ -296,6 +296,7 @@
 "В Diffside не найден сервер MCP. Переустановите приложение." = "The MCP server is missing. Reinstall Diffside.";
 "Не удалось найти клиент. Нажмите «Обновить список»." = "Couldn’t find this client. Click Refresh List to scan again.";
 "Настройки клиента изменились. Обновите список и повторите попытку." = "The client settings have changed. Refresh the list and try again.";
+"Ответ клиента слишком большой." = "The client response is too large.";
 "Клиент не ответил вовремя. Проверьте его настройки и повторите попытку." = "The client didn’t respond in time. Check its settings and try again.";
 "Не удалось изменить настройки MCP. Проверьте, установлена ли утилита командной строки для этого клиента." = "Couldn’t update the MCP settings. Make sure the client’s command-line tool is installed.";
 "Не удалось сохранить настройки клиента. Проверьте права на запись в файл настроек." = "Couldn’t save the client settings. Check that you have permission to edit the configuration file.";

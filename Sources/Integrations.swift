@@ -28,8 +28,8 @@ struct InstalledClient: Identifiable, Sendable {
   }
 }
 
-enum IntegrationIssue: LocalizedError {
-  case noServer, changed, notInstalled, timeout, command, write, verification
+enum IntegrationIssue: LocalizedError, Equatable {
+  case noServer, changed, notInstalled, timeout, outputLimit, command, write, verification
 
   var errorDescription: String? {
     switch self {
@@ -37,6 +37,7 @@ enum IntegrationIssue: LocalizedError {
     case .notInstalled: String(localized: "Не удалось найти клиент. Нажмите «Обновить список».")
     case .changed:
       String(localized: "Настройки клиента изменились. Обновите список и повторите попытку.")
+    case .outputLimit: String(localized: "Ответ клиента слишком большой.")
     case .timeout: String(localized: "Клиент не ответил вовремя. Проверьте его настройки и повторите попытку.")
     case .command: String(localized: "Не удалось изменить настройки MCP. Проверьте, установлена ли утилита командной строки для этого клиента.")
     case .write: String(localized: "Не удалось сохранить настройки клиента. Проверьте права на запись в файл настроек.")
@@ -210,26 +211,7 @@ actor IntegrationService {
     if let dir = profile.claudeHome { env["CLAUDE_CONFIG_DIR"] = dir.path }
     job.environment = env
     job.standardInput = FileHandle.nullDevice
-    let out = Pipe()
-    let errors = Pipe()
-    if capture {
-      job.standardOutput = out
-      job.standardError = errors
-    } else {
-      job.standardOutput = FileHandle.nullDevice
-      job.standardError = FileHandle.nullDevice
-    }
-    let done = DispatchSemaphore(value: 0)
-    job.terminationHandler = { _ in done.signal() }
-    do { try job.run() } catch { throw IntegrationIssue.command }
-    guard done.wait(timeout: .now() + 8) == .success else {
-      if job.isRunning { job.terminate() }
-      throw IntegrationIssue.timeout
-    }
-    let ok = job.terminationStatus == 0
-    guard capture else { return (ok, Data()) }
-    // Do not surface client output: a conflicting entry may include credentials.
-    return (ok, (ok ? out : errors).fileHandleForReading.readDataToEndOfFile())
+    return try ClientProcess.run(job, capture: capture)
   }
 
   func set(_ enabled: Bool, for shown: InstalledClient) throws -> InstalledClient {
