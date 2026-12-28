@@ -23,7 +23,7 @@
         "identifier": "597AAF39D22827CEFBCE364D",
         "name": "DiffsideTests"
       },
-      "parallelizable": false
+      "parallelizable": true
     },
     {
       "target": {

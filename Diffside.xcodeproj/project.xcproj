@@ -162,6 +162,7 @@
     { "path": "test.sh", "index": true },
     { "path": "install.sh", "index": true },
     { "path": "Diffside.xctestplan", "index": true },
+    { "path": "Quick.xctestplan", "index": true },
     { "kind": "folder", "path": "MCP", "target-membership": [ "diffside-mcp", "diffside-test-mcp" ] },
     { "kind": "folder", "path": "Shared", "target-membership": [ "Diffside", "DiffsideHarness", "DiffsideTests", "diffside-mcp", "diffside-test-mcp" ] },
     {

@@ -107,7 +107,7 @@ Before removing the app, disconnect clients in **Settings → Integrations**. Qu
 
 [Report a bug or suggest a feature](https://github.com/denis-egaluev/diffside/issues/new/choose) · [Find a first issue](https://github.com/denis-egaluev/diffside/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) · [Report a security issue privately](SECURITY.md)
 
-Open [Diffside.xcodeproj](Diffside.xcodeproj) in Xcode 27 or later. Choose **Diffside** and **My Mac**, then use **⌘R** to run or **⌘U** to test. See [Contributing](CONTRIBUTING.md) for the command-line tests and sample projects.
+Open [Diffside.xcodeproj](Diffside.xcodeproj) in Xcode 27.3 or later. Choose **Diffside** and **My Mac**. Press **⌘R** to run or **⌘U** for the parallel Quick plan without windows. Use `./test.sh all` for the full plan, including UI automation. See [Contributing](CONTRIBUTING.md) for the command-line tests and sample projects.
 
 ## License
 

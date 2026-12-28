@@ -9,7 +9,7 @@
   </BuildAction>
   <TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv="NO">
     <Testables>
-      <TestableReference skipped="NO" parallelizable="NO">
+      <TestableReference skipped="NO" parallelizable="YES">
         <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="597AAF39D22827CEFBCE364D" BuildableName="DiffsideTests.xctest" BlueprintName="DiffsideTests" ReferencedContainer="container:Diffside.xcodeproj"/>
       </TestableReference>
     </Testables>

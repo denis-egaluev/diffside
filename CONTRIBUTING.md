@@ -10,7 +10,7 @@ For a small fix, feel free to open a pull request directly. For a new feature, a
 
 ## Build and test
 
-Fork the repository, clone your fork, and create a branch from `main`. For development, open `Diffside.xcodeproj` in Xcode 27 or later. Select **Diffside** and **My Mac**, then press **⌘R** to run or **⌘U** to run the [test plan](Diffside.xctestplan). No project generator or developer account is required. The deployment target is macOS 15.
+Fork the repository, clone your fork, and create a branch from `main`. For development, open `Diffside.xcodeproj` in Xcode 27.3 or later. Select **Diffside** and **My Mac**, then press **⌘R** to run or **⌘U** to run the parallel [Quick plan](Quick.xctestplan) without opening windows. Choose the **DiffsideHarness** scheme with its [Diffside plan](Diffside.xctestplan) for window and automation tests. No project generator or developer account is required. The deployment target is macOS 15.
 
 The regular app shares settings and reviews with an installed copy. The test targets use an isolated app, disposable repositories, a separate URL scheme, and a test MCP helper. Integration tests exercise the real Codex and Claude Code CLIs with temporary profiles when those tools are installed.
 
@@ -39,7 +39,7 @@ Xcode tracks `Sources/`, `MCP/` and `Shared/` as synchronized folders. Add app a
 
 ### What runs on a pull request?
 
-For public repositories, the [macOS workflow](.github/workflows/ci.yml) checks the source cask, runs the headless test suite, builds the release app, checks installation and packages the source archive. It runs on the standard `xcode-27` runner with Xcode 27.3. To reproduce CI locally, select Xcode 27.3 and run the same scripts in order. Run the window and UI tests locally for interface changes.
+For public repositories, the [macOS workflow](.github/workflows/ci.yml) checks the source cask, runs the headless test suite, compiles all test targets, checks extracted translations, verifies the Command Line Tools build, builds the universal release app, checks installation and packages the source archive. It runs on the standard `xcode-27` runner with Xcode 27.3. To reproduce CI locally, select Xcode 27.3 and run the same scripts in order. Run the window and UI tests locally for interface changes.
 
 New here? Check the [good first issues](https://github.com/denis-egaluev/diffside/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) for small tasks with a suggested starting point and a way to verify your change.
 

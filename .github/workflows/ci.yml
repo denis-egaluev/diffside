@@ -34,6 +34,16 @@ jobs:
           env -u DEVELOPER_DIR /usr/bin/git --version
       - run: ./Tests/homebrew.sh
       - run: ./test.sh
+      - name: Compile the full test plan and check localization coverage
+        run: |
+          xcodebuild -quiet build-for-testing -project Diffside.xcodeproj -scheme DiffsideHarness \
+            -testPlan Diffside -destination "platform=macOS,arch=$(uname -m)" \
+            -derivedDataPath "$PWD/.build/Xcode" SWIFT_EMIT_LOC_STRINGS=YES
+          python3 Tests/check-localizations.py
+      - name: Test installation from source
+        run: |
+          DIFFSIDE_CLT_ONLY=1 ./build.sh
+          ./Tests/installation.sh
       - run: ./build.sh universal
       - run: ./Tests/installation.sh
       - name: Verify the universal app ZIP and ad hoc signatures

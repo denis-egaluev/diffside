@@ -1,0 +1,29 @@
+{
+  "configurations": [
+    {
+      "id": "91B26EAD-8037-464C-9315-23C7D97058F7",
+      "name": "Local",
+      "options": {}
+    }
+  ],
+  "defaultOptions": {
+    "targetForVariableExpansion": {
+      "containerPath": "container:Diffside.xcodeproj",
+      "identifier": "597AAF39D22827CEFBCE364D",
+      "name": "DiffsideTests"
+    },
+    "testTimeoutsEnabled": true,
+    "defaultTestExecutionTimeAllowance": 360
+  },
+  "testTargets": [
+    {
+      "target": {
+        "containerPath": "container:Diffside.xcodeproj",
+        "identifier": "597AAF39D22827CEFBCE364D",
+        "name": "DiffsideTests"
+      },
+      "parallelizable": true
+    }
+  ],
+  "version": 1
+}

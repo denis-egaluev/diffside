@@ -107,7 +107,7 @@ cd diffside
 
 [Сообщить об ошибке или предложить идею](https://github.com/denis-egaluev/diffside/issues/new/choose) · [Задачи для первого PR](https://github.com/denis-egaluev/diffside/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) · [Конфиденциально сообщить об уязвимости](SECURITY.md)
 
-Откройте [Diffside.xcodeproj](Diffside.xcodeproj) в Xcode 27 или новее. Выберите схему **Diffside** и **My Mac**. Для запуска нажмите **⌘R**, для тестов — **⌘U**. [Сборка, тесты и подготовка PR](CONTRIBUTING.md#build-and-test).
+Откройте [Diffside.xcodeproj](Diffside.xcodeproj) в Xcode 27.3 или новее. Выберите схему **Diffside** и **My Mac**. Нажмите **⌘R** для запуска или **⌘U** для параллельных тестов без окон по плану Quick. Команда `./test.sh all` запускает полный план с автоматизацией интерфейса. [Сборка, тесты и подготовка PR](CONTRIBUTING.md#build-and-test).
 
 ## Лицензия
 
