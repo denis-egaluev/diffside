@@ -176,15 +176,26 @@ func runScale() async {
       print("Large file", m.patch.rows.count, "rows", Int(now() - started), "ms", peak(), "MiB")
       try expect(m.patch.rows.count == 12001, "large text")
       var searchTimes = [Double]()
-      for query in ["l", "la", "largeLine1", "largeLine11999", "largeLine", ""] {
+      for query in ["l", "la", "largeLine1", "largeLine11999"] {
         let start = now()
         m.navigator.query = query
         searchTimes.append(now() - start)
-        if query == "largeLine11999" { try expect(m.navigator.total == 1, "unique large match") }
-        if query == "largeLine" { try expect(m.navigator.total == 12000, "all large matches") }
       }
+      try await wait("latest large search") { m.navigator.total == 1 && m.navigator.match == 1 }
+      let startedSearch = now()
+      m.navigator.query = "largeLine"
+      searchTimes.append(now() - startedSearch)
+      try await wait("all matches") { m.navigator.total == 12000 }
+      print("Large file match count ready", Int(now() - startedSearch), "ms")
+      let cleared = now()
+      m.navigator.query = ""
+      searchTimes.append(now() - cleared)
       try expect(m.navigator.total == 0, "clear large search")
-      summary("large file search", searchTimes)
+      summary("search input on main thread", searchTimes)
+      m.navigator.query = "largeLine"
+      try await show(indices[0])
+      try await wait("discard stale matches") { m.navigator.total == 0 }
+      m.navigator.query = ""
       let huge = m.files.firstIndex { $0.path == "OverLimit.txt" }!
       m.select(huge)
       try await wait("size guard") { m.selection == huge && m.preview?.note != nil }

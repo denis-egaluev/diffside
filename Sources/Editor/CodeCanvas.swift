@@ -1,3 +1,4 @@
+import DiffsideReview
 import DiffsideCore
 import AppKit
 import SwiftUI
@@ -27,7 +28,8 @@ final class CodeCanvas: NSView {
   private var block: CGFloat = 0
   private var gutter: CGFloat = 0
   private(set) var positions = [CGFloat]()
-  private var matches = [(CodePane, NSRange)]()
+  private var matches = [TextMatch]()
+  private var searchTask: Task<Void, Never>?
   private weak var navigator: Navigator?
   private weak var model: Review?
   private var scrollID = 0
@@ -110,6 +112,7 @@ final class CodeCanvas: NSView {
     wrap = review.prefs.wrap
     scrollID += 1
     positions = []
+    searchTask?.cancel()
     matches = []
     navigator = review.navigator
     navigator?.canvas = self
@@ -579,36 +582,47 @@ final class CodeCanvas: NSView {
   }
   func search(_ needle: String, restoring match: Int = 0, keepPosition: Bool = false) {
     guard let nav = navigator else { return }
+    searchTask?.cancel()
     matches = []
+    nav.total = 0
+    nav.match = 0
     for pane in panes {
-      let text = pane.storage.string as NSString
       pane.layout.removeTemporaryAttribute(
-        .backgroundColor, forCharacterRange: NSRange(location: 0, length: text.length))
+        .backgroundColor, forCharacterRange: NSRange(location: 0, length: pane.storage.length))
       pane.view.setSelectedRange(NSRange(location: 0, length: 0))
-      guard !needle.isEmpty else { continue }
-      var start = 0
-      while start < text.length && matches.count < 15000 {
-        let range = text.range(
-          of: needle, options: .caseInsensitive,
-          range: NSRange(location: start, length: text.length - start))
-        if range.location == NSNotFound || range.length == 0 { break }
-        matches.append((pane, range))
-        pane.layout.addTemporaryAttribute(
-          .backgroundColor, value: NSColor.systemYellow.withAlphaComponent(0.4),
-          forCharacterRange: range)
-        start = NSMaxRange(range)
+    }
+    guard !needle.isEmpty else { return }
+    // Snapshot value types on the main actor. Never send text storage or a
+    // layout manager to the worker. A new search or file invalidates both phases.
+    let columns = panes.map { $0.storage.string }
+    searchTask = Task { [weak self, weak nav] in
+      guard !Task.isCancelled else { return }
+      let scan = Task.detached(priority: .userInitiated) { TextMatch.find(needle, in: columns) }
+      let hits = await withTaskCancellationHandler { await scan.value } onCancel: { scan.cancel() }
+      guard !Task.isCancelled, let self, let nav, nav.canvas === self, nav.query == needle else { return }
+      matches = hits
+      nav.total = hits.count
+      nav.match = max(0, min(match, hits.count) - 1)
+      if !hits.isEmpty { find(1, reveal: !keepPosition) }
+      let tint = NSColor.systemYellow.withAlphaComponent(0.4)
+      for (index, hit) in hits.enumerated() {
+        if index > 0 && index.isMultiple(of: 256) {
+          await Task.yield()
+          guard !Task.isCancelled, nav.canvas === self else { return }
+        }
+        panes[hit.column].layout.addTemporaryAttribute(
+          .backgroundColor, value: tint, forCharacterRange: hit.range)
       }
     }
-    nav.total = matches.count
-    nav.match = max(0, min(match, matches.count) - 1)
-    if !matches.isEmpty { find(1, reveal: !keepPosition) }
   }
+
   func find(_ step: Int, reveal: Bool = true) {
     guard let nav = navigator, !matches.isEmpty else { return }
     let index = (nav.match - 1 + step + matches.count) % matches.count
     nav.match = index + 1
     for pane in panes { pane.view.setSelectedRange(NSRange(location: 0, length: 0)) }
-    let (pane, range) = matches[index]
+    let pane = panes[matches[index].column]
+    let range = matches[index].range
     pane.view.setSelectedRange(range)
     if reveal { pane.view.scrollRangeToVisible(range) }
   }
