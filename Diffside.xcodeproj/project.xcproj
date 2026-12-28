@@ -167,12 +167,12 @@
         {
           "target": "DiffsideTests",
           "inclusions": [
-            "ClientProcess.swift",
-            "ImageLabels.swift",
-            "Integrations.swift",
-            "MCPSettings.swift",
-            "ReviewerProfile.swift",
-            "XcodeTheme.swift",
+            "Images/ImageLabels.swift",
+            "Settings/ClientProcess.swift",
+            "Settings/Integrations.swift",
+            "Settings/MCPSettings.swift",
+            "Discussions/ReviewerProfile.swift",
+            "Settings/XcodeTheme.swift",
           ],
         },
       ],

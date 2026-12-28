@@ -56,7 +56,7 @@ The demo script creates a new repository and refuses to overwrite an existing on
 
 Update both `Resources/en.lproj` and `Resources/ru.lproj`. Keep format arguments compatible. Check the result in both languages and look for clipped labels in narrow windows.
 
-To regenerate tour frames on a Retina display, run `./Tests/tour-shots.sh en` and `./Tests/tour-shots.sh ru`. These scripts use sample projects. Check the cursor positions in `Sources/TourDemo.swift` and run `./build.sh` again to restore the normal build.
+To regenerate tour frames on a Retina display, run `./Tests/tour-shots.sh en` and `./Tests/tour-shots.sh ru`. These scripts use sample projects. Check the cursor positions in `Sources/Onboarding/TourDemo.swift` and run `./build.sh` again to restore the normal build.
 
 ### Regenerate the icon
 
