@@ -4,6 +4,9 @@ import AppKit
 
 extension WindowChecks {
   func editor(_ w: NSWindow) async throws {
+    if !m.oneSided && !m.hasPicture {
+      try await checkComparisonPicker(in: w, review: m, count: 2)
+    }
     func sidebar(in view: NSView) -> NSTableView? {
       if let table = view as? NSTableView, table.tableColumns.first?.identifier.rawValue == "file" {
         return table
@@ -120,6 +123,7 @@ extension WindowChecks {
         try await waitFor { table.selectedRow == m.selectedFolderRow }
         try check(m.selectedFolder == parent.path && m.highlighted == nil, "folder stays selected")
         try check(m.toggleSelectedFolder() && !m.expanded(parent.path), "Return closes folder")
+        try await waitFor { table.numberOfRows == m.rows.count }
         try check(m.toggleSelectedFolder() && m.expanded(parent.path), "Return opens folder")
         try await waitFor {
           table.numberOfRows == m.rows.count && table.selectedRow == m.selectedFolderRow
@@ -137,6 +141,8 @@ extension WindowChecks {
             "folder leaves editor untouched")
           try check(
             m.navigateFolder(expand: false) && !m.expanded(path), "collapse selected folder")
+          // Observe the collapsed rows before expanding to the same size as before.
+          try await waitFor { table.numberOfRows == m.rows.count }
           try check(m.navigateFolder(expand: true) && m.expanded(path), "reopen selected folder")
           try await waitFor {
             table.numberOfRows == m.rows.count && table.selectedRow == m.selectedFolderRow

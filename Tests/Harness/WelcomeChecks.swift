@@ -174,6 +174,10 @@ extension WindowChecks {
     m.showingTourHelp = true
     try await waitFor { launch.attachedSheet != nil }
     if let sheet = launch.attachedSheet {
+      defer { m.showingTourHelp = false }
+      try await waitFor { sheet.isVisible }
+      try await activateTestHost()
+      sheet.makeKey()
       try await waitFor { sheet.isKeyWindow }
       try await capture("tour-help", sheet, delay: 510)
       func press(_ character: String, key: UInt16) {

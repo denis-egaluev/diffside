@@ -106,7 +106,16 @@ struct WindowChecks {
       return nil
     }
     guard let control = picker() else { throw Problem("Missing comparison picker") }
-    let frame = control.convert(control.bounds, to: nil)
+    // Let AppKit finish laying out the toolbar after a window resize.
+    var lastFrame = CGRect.zero
+    var unchanged = 0
+    try await waitFor {
+      let rect = control.convert(control.bounds, to: nil)
+      unchanged = !rect.isEmpty && rect == lastFrame ? unchanged + 1 : 0
+      lastFrame = rect
+      return unchanged >= 3
+    }
+    let frame = lastFrame
     let original = control.selectedSegment
     let modes = PictureMode.allCases
     func current() -> Int {
@@ -148,9 +157,6 @@ struct WindowChecks {
     w.center()
     try check(w.identifier?.rawValue == "diffside", "workspace keyboard shortcuts")
     try await capture("native", w)
-    if !m.oneSided && !m.hasPicture {
-      try await checkComparisonPicker(in: w, review: m, count: 2)
-    }
     print(m.files.count, m.totals, m.ref(m.base), m.ref(m.target))
     try check(!m.files.isEmpty && !m.patch.hunks.isEmpty, "changes")
     try check(!m.allReviewed, "unreviewed comparison")
