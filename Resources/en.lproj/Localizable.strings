@@ -131,6 +131,7 @@
 "Комментарий к изображению целиком  ⇧⌘M" = "Comment on Entire Image  ⇧⌘M";
 "Комментарий к файлу  ⇧⌘M" = "Comment on File  ⇧⌘M";
 "Просмотрено" = "Reviewed";
+"Не удалось проверить содержимое файла. Файл останется непросмотренным." = "Diffside couldn’t verify the file contents. The file will stay unreviewed.";
 "Поставить или снять отметку «Просмотрено»  V" = "Toggle Reviewed  V";
 "Предыдущий файл  K" = "Previous File  K";
 "Следующий файл  J" = "Next File  J";

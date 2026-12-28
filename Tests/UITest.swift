@@ -232,6 +232,39 @@ func runWindowChecks(demo: String? = nil) async throws {
       "live edit updates open file and invalidates mark")
     try check(
       sample.refreshStatus?.contains(english ? "Files changed since last check" : "Изменено файлов с прошлой проверки") == true, "background update status")
+    func manualRefresh() async throws {
+      sample.refresh()
+      try await waitFor { !sample.busy && sample.preview != nil && sample.pending == nil }
+    }
+    let timestamp = Date(timeIntervalSince1970: 1_700_000_000)
+    func save(_ minutes: Int) throws {
+      try write("let minutes = \(minutes)\n")
+      try fm.setAttributes([.modificationDate: timestamp], ofItemAtPath: file.path)
+    }
+    try save(42)
+    await sample.checkForChanges()
+    try check(sample.viewed, "background refresh recognizes restored contents")
+    try await manualRefresh()
+    try check(sample.viewed, "manual refresh agrees on reviewed contents")
+    sample.unseen = true
+    try save(43)
+    await sample.checkForChanges()
+    try check(
+      !sample.viewed && sample.visible == [0] && sample.preview?.patch.contains("43") == true,
+      "same-size edit with restored mtime updates the preview and unhides the file")
+    try await manualRefresh()
+    try check(!sample.viewed, "manual refresh agrees after a same-size edit")
+    try save(42)
+    try await manualRefresh()
+    try check(sample.viewed && sample.visible.isEmpty, "reverting restores the mark and filter")
+    sample.unseen = false
+    try Data(count: 8_000_001).write(to: file)
+    await sample.checkForChanges()
+    sample.mark()
+    try check(!sample.viewed && sample.alert != nil, "unverified file stays unreviewed")
+    sample.alert = nil
+    try write("let minutes = 120\n")
+    await sample.checkForChanges()
     let current = sample.revision
     try Data("let title = 0".utf8).write(to: folder.appendingPathComponent("Another.swift"))
     await sample.checkForChanges()

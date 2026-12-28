@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 public struct Ref: Codable, Equatable, Sendable {
@@ -27,6 +28,13 @@ public struct RepoInfo: Codable, Equatable, Sendable {
   public let trees: [Checkout]
 }
 
+extension stat {
+  // An atomic save replaces the inode. An in-place write can restore mtime but changes ctime.
+  var cacheKey: String {
+    "\(st_dev):\(st_ino):\(st_size):\(st_mtimespec.tv_sec):\(st_mtimespec.tv_nsec):\(st_ctimespec.tv_sec):\(st_ctimespec.tv_nsec)"
+  }
+}
+
 public struct Change: Codable, Equatable, Sendable {
   public var path: String
   public var before: String
@@ -40,6 +48,12 @@ public struct Change: Codable, Equatable, Sendable {
   public var binary = false
   public var stamp = ""
   public var untracked = false
+  private(set) var localState: String?
+
+  var needsLocalContents: Bool { status != "D" && newID.allSatisfy { $0 == "0" } }
+  public var canMarkReviewed: Bool {
+    !needsLocalContents || stamp.hasPrefix("sha256:")
+  }
 
   public var oneSided: Bool { untracked || status == "?" || status == "A" || status == "D" }
 
@@ -48,17 +62,36 @@ public struct Change: Codable, Equatable, Sendable {
       .contains((path as NSString).pathExtension.lowercased())
   }
 
-  mutating func inspect(_ root: URL) {
-    let url = root.appendingPathComponent(path)
-    guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path) else { return }
-    let size = (attrs[.size] as? NSNumber)?.intValue ?? 0
-    stamp = "\((attrs[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0):\(size)"
-    if untracked {
-      if attrs[.type] as? FileAttributeType == .typeSymbolicLink { newMode = "120000" }
-      guard size <= 8_000_000, let bytes = try? readLocal(root, limit: 8_000_000) else {
-        binary = true
-        return
+  mutating func inspect(_ root: URL, previous: Change?, read: (Change, URL, Int) throws -> Data) {
+    let location = root.appendingPathComponent(path).path
+    if untracked { binary = true }
+    var info = stat()
+    stamp = "unverified"
+    guard lstat(location, &info) == 0 else { return }
+    let state = info.cacheKey
+    localState = state
+    if untracked && info.st_mode & S_IFMT == S_IFLNK { newMode = "120000" }
+    if let previous, previous.localState == state, previous.untracked == untracked,
+      previous.newMode == newMode, previous.canMarkReviewed
+    {
+      stamp = previous.stamp
+      if untracked {
+        added = previous.added
+        binary = previous.binary
       }
+      return
+    }
+
+    // Keep an unverified preview distinct from a review mark if a file changes during the read.
+    let limit = untracked ? 8_000_000 : (Self.isImagePath(path) ? 12_000_000 : 4_000_000)
+    guard info.st_size <= limit, let bytes = try? read(self, root, limit),
+      bytes.count == info.st_size, lstat(location, &info) == 0, info.cacheKey == state
+    else {
+      stamp = "unverified:" + state
+      return
+    }
+    stamp = "sha256:" + Data(SHA256.hash(data: bytes)).base64EncodedString()
+    if untracked {
       binary = bytes.prefix(8000).contains(0)
       if !binary {
         added = bytes.reduce(0) { $1 == 10 ? $0 + 1 : $0 }
@@ -115,6 +148,7 @@ public struct Preview: Codable, Sendable {
 public struct Repository: Sendable {
   public let git: Git
   public let info: RepoInfo
+  var readLocal: @Sendable (Change, URL, Int) throws -> Data = { try $0.readLocal($1, limit: $2) }
 
   public init(path: String) throws {
     let folder = URL(fileURLWithPath: path, isDirectory: true)
@@ -168,9 +202,10 @@ public struct Repository: Sendable {
       refs: refs, base: base, trees: trees.filter { !$0.name.isEmpty })
   }
 
-  public func compare(base: String, target: String, mode: String, commit: String, ignore: Bool) throws
-    -> Comparison
-  {
+  public func compare(
+    base: String, target: String, mode: String, commit: String, ignore: Bool,
+    previous: Comparison? = nil
+  ) throws -> Comparison {
     let empty = try git.string(["hash-object", "-t", "tree", "--stdin"])
     let current = target == "HEAD"
     let unborn = current && info.head.isEmpty
@@ -207,16 +242,20 @@ public struct Repository: Sendable {
       revs, flags: ["--raw", "--numstat", "-z", "--abbrev=64"] + (ignore ? ["-w"] : []))
     var changes = try Self.parse(bytes.fields, ignore: ignore)
     if working {
-      for i in changes.indices where changes[i].newID.allSatisfy({ $0 == "0" }) {
-        changes[i].inspect(git.root)
+      var prior = [String: Change]()
+      for file in previous?.files ?? [] where file.localState != nil {
+        prior[file.path] = file
       }
       let other = try git.run(["ls-files", "--others", "--exclude-standard", "-z"]).fields
       for path in other where !path.hasSuffix("/") {
-        var change = Change(
+        let change = Change(
           path: path, before: path, status: "?", oldMode: "000000", newMode: "100644",
           oldID: "", newID: "", untracked: true)
-        change.inspect(git.root)
         changes.append(change)
+      }
+      for i in changes.indices where changes[i].needsLocalContents {
+        try Task.checkCancellation()
+        changes[i].inspect(git.root, previous: prior[changes[i].path], read: readLocal)
       }
       changes.sort { $0.path.utf8.lexicographicallyPrecedes($1.path.utf8) }
     }

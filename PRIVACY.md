@@ -9,6 +9,8 @@ You can compare local changes without an account or an agent. Diffside reads Git
 - **Git identity.** Diffside reads `user.name` and `user.email` for the active worktree. The Git profile is used for local display. Diffside doesn’t add your Git email or photo to MCP replies.
 - **Integration activity.** The `Activity` folder next to the database stores the server version and the time of the last successful tool call for each client.
 
+For local files without a Git object ID, review marks and comment anchors use a SHA-256 digest of the file contents when available. Older marks based on file size and modification time can’t verify the contents, so you may need to mark those files again. Existing discussions are preserved.
+
 ## When information leaves the app
 
 **Publishing** makes a thread available through the bundled [MCP server](docs/mcp.md). A connected client can request published reviews across worktrees, including paths, code excerpts, image coordinates, and messages. It can open comparisons, create threads, and reply. The MCP tools don’t expose unpublished drafts. A client with separate access to your files may have broader permissions.

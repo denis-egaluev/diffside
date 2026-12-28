@@ -1,6 +1,6 @@
 import Foundation
 
-// Shared by the editor and MCP, including the exact fingerprint used by earlier builds.
+// The editor and MCP use the same key. Git-backed versions keep the original format.
 extension Change {
   public func reviewVersion(root: String, ignore: Bool) -> String {
     let fields: [Any] = [root, path, before, status, oldID, newID, oldMode, newMode, stamp, ignore]

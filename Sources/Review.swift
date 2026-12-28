@@ -542,7 +542,8 @@ final class Review: Identifiable {
           b == "HEAD" || fresh.info.refs.contains(where: { $0.ref == b }),
           t == "HEAD" || fresh.info.refs.contains(where: { $0.ref == t })
         else { return (fresh, nil as Comparison?, nil as GitIdentity?) }
-        let next = try fresh.compare(base: b, target: t, mode: source, commit: c, ignore: w)
+        let next = try fresh.compare(
+          base: b, target: t, mode: source, commit: c, ignore: w, previous: previous)
         return (fresh, next, GitIdentity.read(fresh.git))
       }.value
       guard valid() else { return }
@@ -1029,6 +1030,10 @@ final class Review: Identifiable {
   }
   func mark(advance: Bool = false) {
     guard pending == nil, let i = selection, keys.indices.contains(i), preview != nil else {
+      return
+    }
+    guard files[i].canMarkReviewed else {
+      alert = String(localized: "Не удалось проверить содержимое файла. Файл останется непросмотренным.")
       return
     }
     let pos = visible.firstIndex(of: i) ?? 0

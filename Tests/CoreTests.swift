@@ -1,8 +1,125 @@
 import Testing
-import DiffsideCore
+@testable import DiffsideCore
 import Foundation
+import Synchronization
 
 struct CoreTests {
+  @Test("Local review marks follow content across saves, replacements and reverts")
+  func localReviewMarks() throws {
+    let fixture = try Fixtures("git")
+    defer { fixture.remove() }
+    let repo = try Repository(path: fixture.folder.appendingPathComponent("repo").path)
+    let root = repo.git.root
+    let paths = ["value.swift", "папка/новый.txt", "icon.png", "binary"]
+    let time = Date(timeIntervalSince1970: 1_700_000_000)
+    func write(_ value: UInt8, at date: Date, atomic: Bool = false) throws {
+      for path in paths {
+        let url = root.appendingPathComponent(path)
+        let binary = path == "icon.png" || path == "binary"
+        let bytes = Data([binary ? 0 : 65, value, 10])
+        try bytes.write(to: url, options: atomic ? .atomic : [])
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
+      }
+    }
+    func keys() throws -> [String] {
+      let diff = try repo.compare(base: "", target: "HEAD", mode: "local", commit: "", ignore: false)
+      return try paths.map { path in
+        let file = try #require(diff.files.first { $0.path == path })
+        let key = file.reviewVersion(root: root.path, ignore: false)
+        #expect(key != file.reviewVersion(root: root.path, ignore: true))
+        #expect(key != file.reviewVersion(root: root.path + "-other", ignore: false))
+        return key
+      }
+    }
+    try write(66, at: time)
+    var history = Preferences()
+    for key in try keys() { history.mark(key, viewed: true) }
+    let later = time.addingTimeInterval(60)
+    try write(66, at: later, atomic: true)
+    let saved = try keys()
+    #expect(saved == history.seen)
+    try write(67, at: later)
+    let changed = try keys()
+    #expect(Set(changed).isDisjoint(with: saved))
+    try write(66, at: later)
+    #expect(try keys() == history.seen)
+    try fixture.run("verify-git")
+  }
+
+  @Test("Background checks only reread changed local files in a 1,000-file comparison")
+  func incrementalReviewMarks() throws {
+    let fixture = try Fixtures("comments")
+    defer { fixture.remove() }
+    let root = fixture.folder.appendingPathComponent("comments")
+    var repo = try Repository(path: root.path)
+    let reads = Mutex<[String]>([])
+    repo.readLocal = { file, root, limit in
+      reads.withLock { $0.append(file.path) }
+      return try file.readLocal(root, limit: limit)
+    }
+    func compare(_ previous: Comparison? = nil) throws -> Comparison {
+      try repo.compare(
+        base: "", target: "HEAD", mode: "local", commit: "", ignore: false, previous: previous)
+    }
+    // The fixture already contains one untracked file.
+    for i in 0..<998 {
+      try Data("new\n".utf8).write(to: root.appendingPathComponent("file-\(i)"))
+    }
+    let tracked = root.appendingPathComponent("Пример файла.swift")
+    let date = Date(timeIntervalSince1970: 1_700_000_000)
+    func edit(_ text: String) throws {
+      try Data(text.utf8).write(to: tracked)
+      try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: tracked.path)
+    }
+    try edit("before")
+    let first = try compare()
+    #expect(first.files.count == 1_000)
+    #expect(reads.withLock { $0.count } == 1_000)
+    reads.withLock { $0.removeAll() }
+    let second = try compare(first)
+    #expect(second == first)
+    #expect(reads.withLock { $0.isEmpty })
+    try edit("after!")
+    let changed = try compare(second)
+    #expect(reads.withLock { $0 } == [tracked.lastPathComponent])
+    #expect(changed != second)
+    reads.withLock { $0.removeAll() }
+    try Data("line 1\nline 2\n".utf8).write(
+      to: root.appendingPathComponent("file-42"), options: .atomic)
+    let replaced = try compare(changed)
+    #expect(reads.withLock { $0 } == ["file-42"])
+    #expect(replaced.files.first { $0.path == "file-42" }?.added == 2)
+    #expect(try compare() == replaced)
+  }
+
+  @Test("Oversized and concurrently replaced local files cannot inherit reviewed marks")
+  func unverifiableLocalChanges() throws {
+    let fixture = try Fixtures("comments")
+    defer { fixture.remove() }
+    let root = fixture.folder.appendingPathComponent("comments")
+    var repo = try Repository(path: root.path)
+    let file = root.appendingPathComponent("New.txt")
+    func change() throws -> Change {
+      let diff = try repo.compare(base: "", target: "HEAD", mode: "local", commit: "", ignore: false)
+      return try #require(diff.files.first { $0.path == "New.txt" })
+    }
+    let original = try change()
+    #expect(original.canMarkReviewed)
+    try Data(count: 8_000_001).write(to: file)
+    let large = try change()
+    #expect(!large.canMarkReviewed && large.binary)
+    try Data("one\ntwo\nthree\n".utf8).write(to: file)
+    repo.readLocal = { item, dir, limit in
+      let data = try item.readLocal(dir, limit: limit)
+      try Data("other version\n".utf8).write(to: file, options: .atomic)
+      return data
+    }
+    let raced = try change()
+    #expect(!raced.canMarkReviewed)
+    #expect(raced.reviewVersion(root: root.path, ignore: false)
+      != original.reviewVersion(root: root.path, ignore: false))
+  }
+
   @Test("Git comparisons, working tree and bounded preview cache")
   func compareWorktrees() throws {
     let fixture = try Fixtures("git")

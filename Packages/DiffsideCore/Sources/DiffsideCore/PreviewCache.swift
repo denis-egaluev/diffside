@@ -12,11 +12,7 @@ public struct PreviewSource: Equatable, Sendable {
       for path in file.before == file.path ? [file.path] : [file.before, file.path] {
         var info = stat()
         if lstat(root.path + "/" + path, &info) == 0 {
-          let modified = info.st_mtimespec
-          let changed = info.st_ctimespec
-          values.append(
-            "\(info.st_dev):\(info.st_ino):\(info.st_size):\(modified.tv_sec):\(modified.tv_nsec):\(changed.tv_sec):\(changed.tv_nsec)"
-          )
+          values.append(info.cacheKey)
         } else if errno == ENOENT {
           values.append("missing")
         } else {

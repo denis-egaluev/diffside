@@ -64,6 +64,8 @@ Open a repository with **⌘O**. Choose a base and a branch, or review local wor
 | Keep your place | Mark a file reviewed and move on with **⇧V**. Hide reviewed files to see what’s left. |
 | Compare images | Put images side by side, highlight changed pixels or drag the divider. Click a point or draw a rectangle to comment. |
 
+In the same comparison, saving a local file without changing its contents keeps the **Reviewed** checkmark. After a refresh, an edit clears the checkmark and restoring the reviewed contents brings it back. If Diffside can’t verify a file, for example because it exceeds the size limit, it stays unreviewed.
+
 ![A split comparison in PaperTrail with a question on lines 5–6 and an agent reply](docs/images/review.png)
 
 <details>
