@@ -1,3 +1,4 @@
+import DiffsideReview
 import DiffsideCore
 import AppKit
 import SwiftUI
@@ -6,33 +7,6 @@ enum RefKind: String { case base, target, commit }
 
 enum Scope: String {
   case all, branch, local
-}
-
-// Count every changed descendant, even with reviewed files hidden.
-struct FolderProgress {
-  var total = 0
-  var viewed = 0
-
-  static func parents(of path: String) -> [String] {
-    path.indices.compactMap { path[$0] == "/" ? String(path[...$0]) : nil }
-  }
-  static func counts(for files: [Change], reviewed: Set<Int>) -> [String: FolderProgress] {
-    var counts = [String: FolderProgress]()
-    for (index, file) in files.enumerated() {
-      for parent in parents(of: file.path) {
-        counts[parent, default: FolderProgress()].total += 1
-        if reviewed.contains(index) { counts[parent]?.viewed += 1 }
-      }
-    }
-    return counts
-  }
-}
-
-struct FileRow {
-  let path: String
-  let level: Int
-  let folder: String?
-  let index: Int?
 }
 
 @MainActor
@@ -230,7 +204,7 @@ final class Review: Identifiable {
     let next = Set(keys.indices.filter { marks.contains(keys[$0]) })
     guard next != reviewed else { return }
     reviewed = next
-    progressByFolder = FolderProgress.counts(for: files, reviewed: next)
+    progressByFolder = FolderProgress.counts(for: files.lazy.map(\.path), reviewed: next)
     if unseen { rebuildList() }
   }
   func suspend() {
@@ -625,7 +599,7 @@ final class Review: Identifiable {
       positions = positions.filter { currentKeys.contains($0.key) }
       let seen = Set(library.value.seen)
       reviewed = Set(stamps.indices.filter { seen.contains(stamps[$0]) })
-      progressByFolder = FolderProgress.counts(for: result.files, reviewed: reviewed)
+      progressByFolder = FolderProgress.counts(for: result.files.lazy.map(\.path), reviewed: reviewed)
       rebuildList()
       if let retained, unchanged {
         selection = retained
@@ -744,7 +718,7 @@ final class Review: Identifiable {
           let counts = result.files.reduce((0, 0)) { ($0.0 + $1.added, $0.1 + $1.removed) }
           let stamps = result.files.map { $0.reviewVersion(root: repo.info.path, ignore: w) }
           let marked = Set(stamps.indices.filter { savedMarks.contains(stamps[$0]) })
-          let progress = FolderProgress.counts(for: result.files, reviewed: marked)
+          let progress = FolderProgress.counts(for: result.files.lazy.map(\.path), reviewed: marked)
           return (result, stamps, counts, marked, progress)
         }.value
         guard ticket == generation else { return }
@@ -1017,48 +991,9 @@ final class Review: Identifiable {
 
   func rebuildList() {
     preparedArea.removeAll()
-    let list = files
-    let indexes = list.indices.filter {
-      (!unseen || !reviewed.contains($0))
-        && (filter.isEmpty || list[$0].path.localizedCaseInsensitiveContains(filter))
-    }
-    var result = [FileRow]()
-    func group(_ items: [Int], _ prefix: String, _ depth: Int) {
-      var groups = [String: [Int]]()
-      var order = [String]()
-      var plain = [Int]()
-      for i in items {
-        let rest = list[i].path.dropFirst(prefix.count)
-        if prefs.tree, let slash = rest.firstIndex(of: "/") {
-          let part = String(rest[...slash])
-          if groups[part] == nil { order.append(part) }
-          groups[part, default: []].append(i)
-        } else {
-          plain.append(i)
-        }
-      }
-      for part in order {
-        guard let kids = groups[part], let first = kids.first else { continue }
-        var path = prefix + part
-        while true {
-          let rest = list[first].path.dropFirst(path.count)
-          guard let end = rest.firstIndex(of: "/") else { break }
-          let candidate = path + String(rest[...end])
-          if !kids.allSatisfy({ list[$0].path.hasPrefix(candidate) }) { break }
-          path = candidate
-        }
-        result.append(
-          FileRow(
-            path: path, level: depth, folder: String(path.dropFirst(prefix.count).dropLast()),
-            index: nil))
-        if expanded(path) { group(kids, path, min(depth + 1, 5)) }
-      }
-      for i in plain {
-        result.append(FileRow(path: list[i].path, level: depth, folder: nil, index: i))
-      }
-    }
-    group(indexes, "", 0)
-    rows = result
+    rows = FileRow.build(
+      paths: files.map(\.path), tree: prefs.tree, filter: filter, reviewed: reviewed,
+      unseen: unseen, folded: filter.isEmpty ? folded : foldedSearchResults)
     if selectedFolder != nil && selectedFolderRow == nil { selectedFolder = nil }
   }
   func mark(advance: Bool = false) {

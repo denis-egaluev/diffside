@@ -31,10 +31,14 @@ swiftc "${opts[@]}" -module-name DiffsideCore -emit-module -emit-module-path "$s
     -emit-library -static "${files[@]}" -o "$stage/libDiffsideCore.a"
 opts+=(-I "$stage" -L "$stage" -lDiffsideCore)
 files=()
+collect_swift Packages/DiffsideCore/Sources/DiffsideReview
+swiftc "${opts[@]}" -module-name DiffsideReview -emit-module -emit-module-path "$stage/DiffsideReview.swiftmodule" \
+    -emit-library -static "${files[@]}" -o "$stage/libDiffsideReview.a"
+files=()
 collect_swift Shared
 shared=("${files[@]}")
 collect_swift Sources
-swiftc "${opts[@]}" "${files[@]}" -o "$app/MacOS/Diffside"
+swiftc "${opts[@]}" -lDiffsideReview "${files[@]}" -o "$app/MacOS/Diffside"
 files=("${shared[@]}")
 collect_swift MCP
 swiftc "${opts[@]}" "${files[@]}" -o "$app/MacOS/diffside-mcp"

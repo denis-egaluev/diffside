@@ -164,6 +164,7 @@
     { "path": "install.sh", "index": true },
     { "path": "Diffside.xctestplan", "index": true },
     { "path": "Quick.xctestplan", "index": true },
+    { "kind": "folder", "path": "Packages/DiffsideCore/Tests/DiffsideReviewTests", "target-membership": [ "DiffsideTests" ] },
     { "kind": "folder", "path": "MCP", "target-membership": [ "diffside-mcp", "diffside-test-mcp" ] },
     { "kind": "folder", "path": "Shared", "target-membership": [ "Diffside", "DiffsideHarness", "DiffsideTests", "diffside-mcp", "diffside-test-mcp" ] },
     {
@@ -212,6 +213,11 @@
         {
           "package": "DiffsideCore",
           "product-name": "DiffsideCore",
+          "build-phase": { "build-phase": "frameworks" },
+        },
+        {
+          "package": "DiffsideCore",
+          "product-name": "DiffsideReview",
           "build-phase": { "build-phase": "frameworks" },
         },
       ],
@@ -276,6 +282,11 @@
           "product-name": "DiffsideCore",
           "build-phase": { "build-phase": "frameworks" },
         },
+        {
+          "package": "DiffsideCore",
+          "product-name": "DiffsideReview",
+          "build-phase": { "build-phase": "frameworks" },
+        },
       ],
       "build-settings": {
         "DIFFSIDE_URL_SCHEME": "diffside-test",
@@ -333,6 +344,11 @@
         {
           "package": "DiffsideCore",
           "product-name": "DiffsideCore",
+          "build-phase": { "build-phase": "frameworks" },
+        },
+        {
+          "package": "DiffsideCore",
+          "product-name": "DiffsideReview",
           "build-phase": { "build-phase": "frameworks" },
         },
       ],

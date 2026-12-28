@@ -29,7 +29,7 @@ Window and automation tests need an unlocked graphical session. Let the test win
 
 ## Project layout
 
-- `Packages/DiffsideCore/` is the local Swift package shared by the app and MCP server. It handles Git access, patch parsing, image comparison, caching, and review storage.
+- `Packages/DiffsideCore/` is the local Swift package shared by the app and MCP server. Its `DiffsideCore` module handles Git access, patch parsing, image comparison, caching, and review storage. The app also imports `DiffsideReview` for the file tree, progress and onboarding timeline. Run `swift test --package-path Packages/DiffsideCore` for the standalone package tests. The Quick plan runs those cases too.
 - `Sources/` contains SwiftUI and AppKit views, review state, and client integrations.
 - `MCP/` builds the `diffside-mcp` command-line target. Xcode embeds it in `Diffside.app/Contents/MacOS/`.
 - `Shared/` keeps the app and helper on the same URL scheme. The test pair uses its own scheme and identifiers.

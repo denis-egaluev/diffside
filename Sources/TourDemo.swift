@@ -1,3 +1,4 @@
+import DiffsideReview
 import AppKit
 import SwiftUI
 
@@ -243,30 +244,6 @@ struct TourDemo {
         opacity: phase(0.43, 0.67) - phase(4.09, 4.48),
         press: phase(1.43, 1.55) - phase(1.59, 1.71) + phase(3.8, 3.92) - phase(4, 4.12))
     }
-  }
-}
-
-struct TourPlayback {
-  private(set) var elapsed: TimeInterval = 0
-  private(set) var start: Date?
-  private(set) var paused = false
-
-  func position(at now: Date, duration: TimeInterval) -> TimeInterval {
-    min(duration, elapsed + (start.map { max(0, now.timeIntervalSince($0)) } ?? 0))
-  }
-
-  mutating func update(active: Bool, duration: TimeInterval, now: Date = Date()) {
-    elapsed = position(at: now, duration: duration)
-    start = active && !paused && elapsed < duration ? now : nil
-  }
-
-  mutating func toggle(duration: TimeInterval, now: Date = Date()) {
-    if position(at: now, duration: duration) >= duration {
-      self = TourPlayback()
-    } else {
-      paused.toggle()
-    }
-    update(active: true, duration: duration, now: now)
   }
 }
 
