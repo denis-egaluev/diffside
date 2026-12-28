@@ -642,9 +642,10 @@ final class Review: Identifiable {
           return (result, stamps, counts, marked, progress)
         }.value
         guard ticket == generation else { return }
+        await discussions.attach(destination)
+        guard ticket == generation else { return }
         diff = result
         checkedAt = Date()
-        discussions.attach(destination)
         totals = counts
         keys = stamps
         if !positions.isEmpty && !files.isEmpty {

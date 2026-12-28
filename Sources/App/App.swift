@@ -70,7 +70,7 @@ struct Diffside: App {
       .onReceive(
         NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
       ) { _ in
-        review.discussions.sync()
+        Task { await review.discussions.sync() }
         tabs.checkGit(soon: true)
         Task { await style.refresh() }
       }

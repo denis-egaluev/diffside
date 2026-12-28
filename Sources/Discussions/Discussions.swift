@@ -82,11 +82,14 @@ final class Discussions {
   private(set) var scope: DiscussionScope?
   private(set) var review: Discussion?
   private(set) var unread = Set<String>()
-  @ObservationIgnored private var db: ReviewStore?
-  @ObservationIgnored private var version: String?
+  @ObservationIgnored private var version: DiscussionStorage.Version?
+  @ObservationIgnored private var readID = 0
+  @ObservationIgnored private var pendingAttachments = 0
+  @ObservationIgnored private var restoringScope = false
+  @ObservationIgnored private var pendingReceipts = Set<String>()
   @ObservationIgnored private var autosave: Task<Void, Never>?
   @ObservationIgnored private var restoring = false
-  @ObservationIgnored private lazy var writer = DiscussionWriter(location: location)
+  @ObservationIgnored private lazy var storage = DiscussionStorage(location: location)
   @ObservationIgnored private var checkpoint: Task<Bool, Never>?
   @ObservationIgnored private var snapshotTask: Task<Data?, Never>?
   @ObservationIgnored private var transition = 0
@@ -174,7 +177,7 @@ final class Discussions {
         id: id, owner: draftOwner, scope: scope, anchor: anchor, thread: thread,
         editing: wasEditing, text: body, date: Date(), snapshot: snapshot)
       do {
-        try await writer.write { try $0.saveDraft(item) }
+        try await storage.write { try $0.saveDraft(item) }
         guard version == editVersion, editingID == id, text == body, self.scope == scope,
           (composing ?? active?.anchor) == anchor else { return false }
         savedVersion = version
@@ -198,7 +201,7 @@ final class Discussions {
     checkpoint = Task {
       _ = await previous?.value
       do {
-        try await writer.write { try $0.removeDraft(id) }
+        try await storage.write { try $0.removeDraft(id) }
         savedDrafts.removeAll { $0.id == id }
         return true
       } catch {
@@ -248,7 +251,7 @@ final class Discussions {
       : String(localized: "Черновик восстановлен. Его видите только вы.")
   }
 
-  func snapshot(for id: String) -> Data? { try? store().snapshot(for: id) }
+  func snapshot(for id: String) async -> Data? { try? await storage.snapshot(for: id) }
 
   private func updateUnreadPaths() {
     let paths = Set(threads.filter { unread.contains($0.id) }.map { $0.anchor.path })
@@ -262,11 +265,18 @@ final class Discussions {
   }
 
   private func markRead(_ thread: ReviewThread) {
-    do {
-      try store().markRead(thread)
-      unread.remove(thread.id)
-      updateUnreadPaths()
-    } catch { self.error = error.localizedDescription }
+    guard let last = thread.messages.last, last.author == .agent,
+      pendingReceipts.insert(last.id).inserted else { return }
+    unread.remove(thread.id)
+    updateUnreadPaths()
+    Task {
+      defer { pendingReceipts.remove(last.id) }
+      do { try await storage.write { try $0.markRead(thread) } }
+      catch {
+        version = nil
+        self.error = error.localizedDescription
+      }
+    }
   }
 
   var threads: [ReviewThread] { review?.threads ?? [] }
@@ -290,24 +300,17 @@ final class Discussions {
     let location = ReviewStore.location
   #endif
 
-  private func store() throws -> ReviewStore {
-    if let db { return db }
-    let connection = try ReviewStore(url: location)
-    db = connection
-    return connection
-  }
-
   func navigation(_ url: URL) async throws -> ReviewTarget? {
     guard url.scheme == ReviewTarget.scheme, url.host == "show",
       let token = UUID(uuidString: url.lastPathComponent)
     else { return nil }
-    return try await writer.write { try $0.consume(token.uuidString) }
+    return try await storage.write { try $0.consume(token.uuidString) }
   }
 
   func clean(now: Date) async {
     do {
-      try await writer.write { try $0.clean(now: now) }
-      sync()
+      try await storage.write { try $0.clean(now: now) }
+      await sync()
     } catch { self.error = error.localizedDescription }
   }
 
@@ -317,6 +320,8 @@ final class Discussions {
     guard scope != next else { return }
     editingID = nil
     reset()
+    readID += 1
+    version = nil
     scope = nil
     review = nil
     savedDrafts = []
@@ -324,13 +329,16 @@ final class Discussions {
     unreadPaths = []
   }
 
-  func attach(_ next: DiscussionScope) {
-    let changed = next != scope
-    if changed {
+  func attach(_ next: DiscussionScope) async {
+    pendingAttachments += 1
+    defer { pendingAttachments -= 1 }
+    if next != scope {
       editingID = nil
       reset()
       collapsed.removeAll()
       scope = next
+      version = nil
+      restoringScope = true
       review = nil
       unread = []
       unreadPaths = []
@@ -339,37 +347,37 @@ final class Discussions {
       focusedThread = nil
       hoveredAnchor = nil
     }
-    do {
-      try reload()
-      if changed, let draft = savedDrafts.first(where: { $0.owner == owner }) {
-        restoreDraft(draft)
-      }
-    } catch { self.error = error.localizedDescription }
+    do { try await reload() }
+    catch { self.error = error.localizedDescription }
   }
 
-  func sync() {
-    guard !submitting, let db, scope != nil else { return }
-    do {
-      if try db.dataVersion() != version { try reload() }
-    } catch { self.error = error.localizedDescription }
+  func sync() async {
+    guard !submitting, pendingAttachments == 0 else { return }
+    do { try await reload(onlyChanges: true) }
+    catch { self.error = error.localizedDescription }
   }
 
-  private func reload() throws {
+  private func reload(onlyChanges: Bool = false) async throws {
     guard let scope else { return }
-    let db = try store()
-    // Sample before the read so an intervening commit will cause another poll.
-    let stamp = try db.dataVersion()
-    let fresh = try db.discussion(scope)
+    readID += 1
+    let request = readID
+    let snapshot: DiscussionStorage.Snapshot?
+    do {
+      snapshot = try await storage.load(scope, after: onlyChanges ? version : nil)
+    } catch {
+      guard request == readID, scope == self.scope else { return }
+      throw error
+    }
+    guard request == readID, scope == self.scope, let snapshot else { return }
     let prior = active
-    if fresh != review { review = fresh }
-    let drafts = try db.drafts(in: scope)
-    if savedDrafts != drafts { savedDrafts = drafts }
-    let receipts = try fresh.map { try db.readMessages(in: $0.id) } ?? [:]
+    if snapshot.review != review { review = snapshot.review }
+    if savedDrafts != snapshot.drafts { savedDrafts = snapshot.drafts }
+    let receipts = snapshot.receipts
     var next = Set<String>()
     for t in threads where t.published && !t.resolved && t.messages.last?.author == .agent {
-      guard receipts[t.id] != t.messages.last?.id else { continue }
+      guard let last = t.messages.last, receipts[t.id] != last.id, !pendingReceipts.contains(last.id) else { continue }
       if !inBackground && (visible || inline) && selected == t.id {
-        try db.markRead(t)
+        markRead(t)
       } else {
         next.insert(t.id)
       }
@@ -389,8 +397,12 @@ final class Discussions {
         reset()
       }
     }
-    version = stamp
+    version = snapshot.version
     error = nil
+    if restoringScope {
+      restoringScope = false
+      if let draft = savedDrafts.first(where: { $0.owner == owner }) { restoreDraft(draft) }
+    }
   }
 
   private func perform(
@@ -401,14 +413,15 @@ final class Discussions {
     submitting = true
     defer { submitting = false }
     invalidateNavigation()
+    readID += 1
     if consumesEditor { autosave?.cancel() }
     _ = await checkpoint?.value
     do {
-      try await writer.write(action)
+      try await storage.write(action)
       committed()
-      try reload()
+      try await reload()
     } catch {
-      try? reload()
+      try? await reload()
       visible = true
       self.error = error.localizedDescription
     }

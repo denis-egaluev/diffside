@@ -72,7 +72,7 @@ extension WindowChecks {
         "after_message_id": draft.messages[0].id, "agent_name": "Atlas",
         "body": "Да, подниму значок к подписи и проверю на обоих размерах карты.",
       ])
-    board.sync()
+    await board.sync()
     guard let pin = ImageThreads(photo).pins.first, pin.messages.count == 2,
       pin.anchor.imagePoint == point
     else { throw Problem("MCP reply lost the image point") }
@@ -91,7 +91,7 @@ extension WindowChecks {
     }
     _ = try client.call("create_thread", create.filter { $0.key != "image_y" }, expectError: true)
     _ = try client.call("create_thread", create)
-    board.sync()
+    await board.sync()
     try check(ImageThreads(photo).pins.count == 2, "agent point shown on the same image")
     photo.dividerPosition = 0.87
     photo.openThread(pin)
@@ -134,7 +134,7 @@ extension WindowChecks {
     let near = create.merging(["image_x": 649, "image_y": 130, "body": "Оставить значок бинокля?"])
     { _, value in value }
     _ = try client.call("create_thread", near)
-    board.sync()
+    await board.sync()
     guard
       let areaThread = ImageThreads(photo).pins.first(where: { $0.anchor.imagePoint == rectangle })
     else {
@@ -145,7 +145,7 @@ extension WindowChecks {
       listed?.first(where: { $0["thread_id"] as? String == areaThread.id })?["anchor"]
       as? [String: Any]
     try check((region?["imagePoint"] as? [String: Int])?["areaWidth"] == 393, "MCP reads region")
-    try check(board.snapshot(for: areaThread.id) != nil, "original area image retained")
+    try check(await board.snapshot(for: areaThread.id) != nil, "original area image retained")
     try check(
       listed?.allSatisfy { $0["snapshot"] == nil } == true,
       "local images never included in MCP payloads")
@@ -159,7 +159,7 @@ extension WindowChecks {
       let extra = near.merging(["body": "Повторная проверка №" + String(n)]) { _, value in value }
       _ = try client.call("create_thread", extra)
     }
-    board.sync()
+    await board.sync()
     try check(ImageThreads(photo).pins.count == 8, "eight overlapping pins retained in the menu")
     for marker in ImageThreads(photo).pins {
       photo.openThread(marker)
@@ -185,7 +185,7 @@ extension WindowChecks {
     photo.picture.actualSize = false
     let specified = create.merging(["area_width": 42, "area_height": 61]) { _, value in value }
     _ = try client.call("create_thread", specified)
-    board.sync()
+    await board.sync()
     try check(
       board.threads.contains { $0.anchor.imagePoint?.areaHeight == 61 }, "MCP creates region")
     photo.openThread(pin)

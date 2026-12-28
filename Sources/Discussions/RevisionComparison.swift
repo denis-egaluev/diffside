@@ -144,7 +144,8 @@ struct RevisionSheet: View {
     .task(id: m.revision) {
       guard let repo = m.repo, let diff = m.diff else { return }
       let file = m.files.first { $0.path == anchor.path }
-      let snapshot = m.discussions.snapshot(for: thread.id)
+      let snapshot = await m.discussions.snapshot(for: thread.id)
+      guard !Task.isCancelled else { return }
       let source = anchor
       version = nil
       let fresh = await Task.detached(priority: .userInitiated) {

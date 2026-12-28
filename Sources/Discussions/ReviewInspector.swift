@@ -203,7 +203,7 @@ struct ReviewInspector: View {
     .background(Color(nsColor: .windowBackgroundColor))
     .sheet(item: $comparing) { thread in RevisionSheet(m: m, thread: thread) }
     .onChange(of: board.visible) { _, visible in
-      if visible { board.sync() }
+      if visible { Task { await board.sync() } }
     }
   }
 

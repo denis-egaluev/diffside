@@ -15,7 +15,7 @@ extension WindowChecks {
           after: result.thread.messages[0].id, body: "Готово \(i)")
       }
     }
-    board.attach(scope)
+    await board.attach(scope)
     board.filter = .new
     try check(
       board.openCount == 20 && board.filteredThreads.count == 2, "two unread replies out of twenty")
@@ -24,19 +24,21 @@ extension WindowChecks {
     board.text = "Несохранённый ответ"
     try check(await board.flushDraft(), "checkpoint in-progress reply")
     let other = Discussions(testLocation: board.location)
-    other.attach(scope)
+    await other.attach(scope)
     other.start(anchor)
     other.text = "Частное замечание"
     try check(await other.flushDraft(), "checkpoint second tab")
+    let reviewID = board.review!.id
+    try await waitFor { (try? db.readMessages(in: reviewID).count) == 1 }
     let relaunched = Discussions(testLocation: board.location)
     relaunched.owner = board.owner
-    relaunched.attach(scope)
+    await relaunched.attach(scope)
     try check(
       relaunched.active?.id == first.id && relaunched.text == board.text
         && relaunched.unread.count == 1, "restore reply, receipts and correct tab")
     let reopened = Discussions(testLocation: board.location)
     reopened.owner = other.owner
-    reopened.attach(scope)
+    await reopened.attach(scope)
     try check(
       reopened.composing == anchor && reopened.text == other.text, "restore independent editor")
     let visible = try db.published(board.review!.id, includeResolved: true)
@@ -50,14 +52,15 @@ extension WindowChecks {
     relaunched.filter = .new
     relaunched.show(relaunched.filteredThreads[0])
     try check(relaunched.unread.isEmpty, "no duplicate unread")
+    try await waitFor { (try? db.readMessages(in: reviewID).count) == 2 }
     let last = Discussions(testLocation: board.location)
-    last.attach(scope)
+    await last.attach(scope)
     last.filter = .waiting
     try check(last.unread.isEmpty && last.filteredThreads.count == 18, "receipts survive reopen")
     try check(
       last.unreadPaths.isEmpty && board.unreadPaths.contains(anchor.path),
       "file badge follows receipts")
-    board.sync()
+    await board.sync()
     try check(board.unreadPaths.isEmpty, "receipt syncs between tabs")
     let before = anchor.excerpt ?? ""
     let moved = RevisionComparison.code(anchor, content: "extra\n" + before + "\n")
@@ -175,7 +178,7 @@ extension WindowChecks {
         "after_message_id": answer["id"]!, "agent_name": "Reviewer",
         "body": "Проверил оба случая. Тесты для пустой строки и nil проходят.",
       ])
-    board.sync()
+    await board.sync()
     try check(board.unread.contains(thread.id), "agent reply observed")
     try await reviewContinuity(thread.anchor, scope: review.scope)
     try check(
@@ -314,7 +317,7 @@ extension WindowChecks {
         "review_id": review.id, "thread_id": draft.id, "after_message_id": draft.messages[0].id,
         "body": "Без аргумента используется значение по умолчанию.",
       ])
-    board.sync()
+    await board.sync()
     guard let automatic = board.threads.first(where: { $0.id == draft.id }),
       automatic.messages.last?.displayName == "Codex", automatic.messages.last?.clientLabel == nil
     else { throw Problem("Missing automatic client name") }

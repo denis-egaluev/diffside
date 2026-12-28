@@ -144,7 +144,7 @@ func runTourShots() async {
         : "Исправил расчёт. Теперь 201 слово — это две минуты.",
       agentName: "Atlas",
       clientName: "Codex")
-    board.sync()
+    await board.sync()
     try await pause()
     try save(.comment, frame, area: codeArea)
     board.visible = false

@@ -326,7 +326,7 @@ final class ReviewTabs {
       tab.open(saved.scope.worktree, restoring: saved)
     } else {
       tab.syncMarks()
-      tab.discussions.sync()
+      Task { await tab.discussions.sync() }
       checkGit(soon: true)
     }
     save()
@@ -449,7 +449,7 @@ final class ReviewTabs {
       checkGit()
       if NSApp.isActive {
         prepareNextTab()
-        for tab in items { tab.discussions.sync() }
+        for tab in items { await tab.discussions.sync() }
       }
       do { try await Task.sleep(for: .seconds(1)) } catch { return }
     }

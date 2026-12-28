@@ -81,10 +81,10 @@ struct DraftNavigationTests {
     #expect(tabs.items.count == 1)
     #expect(board.savedDrafts.map(\.text) == ["Second"])
     let observer = Discussions(testLocation: board.location)
-    observer.attach(try #require(board.scope))
+    await observer.attach(try #require(board.scope))
     #expect(observer.savedDrafts.count == 1)
     await board.save()
-    observer.sync()
+    await observer.sync()
     #expect(observer.threads.first?.messages.first?.body == "Second")
     #expect(observer.savedDrafts.isEmpty)
     #expect(board.savedDrafts.isEmpty)
@@ -125,6 +125,42 @@ struct DraftNavigationTests {
     #expect(try !store.pending(token))
     #expect(board.text == "Private comment")
     #expect(tabs.active.discussions.text.isEmpty)
+  }
+
+  @Test("A blocked read leaves the main actor free and cannot restore a previous comparison")
+  func staleRead() async throws {
+    let fixture = try Fixtures()
+    defer { fixture.remove() }
+    let url = fixture.folder.appendingPathComponent("read.sqlite3")
+    let store = try ReviewStore(url: url)
+    let board = Discussions(testLocation: url)
+    func scope(_ branch: String) -> DiscussionScope {
+      DiscussionScope(worktree: fixture.folder.path, branch: branch, base: "main", target: "HEAD", commit: "")
+    }
+    let old = scope("first")
+    let next = scope("second")
+    let anchor = ReviewAnchor(
+      path: "Example.swift", before: "Example.swift", side: .file, line: nil,
+      excerpt: nil, start: "A", end: "B", working: false, version: "1")
+    try store.create(in: old, anchor: anchor, body: "Old comment", published: true)
+
+    var lock: OpaquePointer?
+    try #require(sqlite3_open(url.path, &lock) == SQLITE_OK)
+    defer { sqlite3_close(lock) }
+    try #require(sqlite3_exec(lock, "BEGIN EXCLUSIVE", nil, nil, nil) == SQLITE_OK)
+    let start = ContinuousClock.now
+    let blocked = Task { await board.attach(old) }
+    try await waitFor { board.scope == old }
+    #expect(start.duration(to: .now) < .milliseconds(500))
+    board.leaveIfChanging(to: next)
+    try #require(sqlite3_exec(lock, "ROLLBACK", nil, nil, nil) == SQLITE_OK)
+    await blocked.value
+    #expect(board.review == nil)
+    #expect(board.error == nil)
+    await board.attach(next)
+    #expect(board.threads.isEmpty)
+    await board.attach(old)
+    #expect(board.threads.count == 1)
   }
 
   private func waitFor(_ predicate: () -> Bool) async throws {
