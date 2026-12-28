@@ -83,11 +83,5 @@ struct AppearanceTests {
     let bad = loader.read(XcodePreferences(themes: Data("bad".utf8), fonts: Data()))
     try #require(bad.dark.codeFont.resolve().pointSize > 0, "safe fallback")
     print("Theme parsing, token fonts, zoom, appearance and color conversion passed")
-    let live = XcodeThemes.installed().read(.read())
-    for theme in [live.dark, live.light] {
-      print(
-        "Live:", theme.name, theme.codeFont.name, theme.codeFont.size,
-        theme.codeFont.resolve().fontName, "colors", theme.colors.count, "mode", live.mode)
-    }
   }
 }

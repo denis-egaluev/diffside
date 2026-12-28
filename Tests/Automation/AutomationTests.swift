@@ -2,6 +2,7 @@ import Testing
 import XCUIAutomation
 
 @MainActor
+@Suite(.serialized)
 struct AutomationTests {
   @Test("Navigate the welcome tour with the mouse and keyboard")
   func onboarding() throws {

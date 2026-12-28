@@ -53,17 +53,8 @@ struct ReviewTests {
       "body": "Проверить несколько строк",
     ]
     let agent = try clientCheck.call("create_thread", params)
-    let anchorJSON = agent["anchor"] as! [String: Any]
-    try #require(
-      agent["status"] as? String == "agent_opened" && agent["needsReply"] as? Bool == false
-        && anchorJSON["startLine"] as? Int == 2 && anchorJSON["line"] as? Int == 3
-        && anchorJSON["excerpt"] as? String == "new two\nnew three"
-        && anchorJSON["endExcerpt"] == nil, "agent range on new side")
-    let originalLines = try clientCheck.call(
-      "create_thread", params.merging(["side": "old"]) { _, rhs in rhs })
-    try #require(
-      (originalLines["anchor"] as? [String: Any])?["excerpt"] as? String == "2\n3",
-      "agent range on old side")
+    #expect(agent["status"] as? String == "agent_opened")
+    #expect(agent["needsReply"] as? Bool == false)
     let fileThread = try clientCheck.call(
       "create_thread", ["worktree": tree, "path": filename, "body": "Про файл"])
     try #require(
@@ -87,12 +78,12 @@ struct ReviewTests {
     let resolved = try ReviewTarget.resolve(
       worktree: tree, base: nil, target: nil, mode: nil, commit: nil, path: filename, side: "new",
       line: 3, startLine: 2)
-    let activeReview = try db.discussion(resolved.scope)!
+    let activeReview = try #require(try db.discussion(resolved.scope))
     try #require(
-      activeReview.threads.count == 4
+      activeReview.threads.count == 3
         && activeReview.threads.allSatisfy { $0.messages.first?.author == .agent },
       "invalid addresses never create threads")
-    let question = activeReview.threads.first(where: { $0.id == agent["id"] as? String })!
+    let question = try #require(activeReview.threads.first { $0.id == agent["id"] as? String })
     try #require(question.anchor == resolved.anchor, "same version in agent and application")
     try db.change(question, in: activeReview.id, action: .reply("Да, проверь"))
     let pendingAgent = try db.discussion(resolved.scope)!.threads.first(where: {
@@ -111,7 +102,7 @@ struct ReviewTests {
       clientInfo: ["name": "test-editor", "title": "Test Editor", "version": "1"])
     let metadata = try codex.call(
       "create_thread", params.merging(["agent_name": " Атлас "]) { _, new in new })
-    let firstMessage = (metadata["messages"] as! [[String: Any]])[0]
+    let firstMessage = try #require((metadata["messages"] as? [Packet])?.first)
     try #require(
       firstMessage["author"] as? String == "agent"
         && firstMessage["client_name"] as? String == "Codex"

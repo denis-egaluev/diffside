@@ -25,7 +25,7 @@ The regular app shares settings and reviews with an installed copy. The test tar
 
 Run `./Tests/homebrew.sh` to check the launcher and source cask in a disposable home. The [release guide](docs/releases.md) covers the source ZIP, checksums and Homebrew cask.
 
-Window and automation tests need an unlocked graphical session. Let the test window keep focus. macOS may ask you to authorize **Enable UI Automation**. The window test builds its own examples, including a long Swift file and two images. See Xcode’s Report navigator for test results. Terminal runs store results under `.build/Xcode/Logs/Test` and window captures under `.build/Xcode/Build/Products/Debug`.
+Window and automation tests need an unlocked graphical session. Let the test window keep focus. macOS may ask you to authorize **Enable UI Automation**. The window test builds its own examples, including a long Swift file and two images. See Xcode’s Report navigator for test results. Terminal runs store results under `.build/Xcode/Logs/Test` and attach a window image if a scenario throws. To save all intermediate images under `.build/Xcode/Build/Products/Debug`, run `TEST_RUNNER_DIFFSIDE_CAPTURE=1 ./test.sh windows`.
 
 ## Project layout
 
@@ -33,7 +33,7 @@ Window and automation tests need an unlocked graphical session. Let the test win
 - `Sources/` contains SwiftUI and AppKit views, review state, and client integrations.
 - `MCP/` builds the `diffside-mcp` command-line target. Xcode embeds it in `Diffside.app/Contents/MacOS/`.
 - `Shared/` keeps the app and helper on the same URL scheme. The test pair uses its own scheme and identifiers.
-- `Tests/` contains Swift Testing suites, window checks, and fixture scripts. `Resources/` contains the app icon, English and Russian strings, and tour frames.
+- `Tests/Headless/`, `Tests/Windows/` and `Tests/Automation/` are synchronized with their test bundles. `Tests/Harness/` contains the test app drivers. Shared fixtures stay in `Tests/`. `Resources/` contains the app icon, English and Russian strings, and tour frames.
 
 Xcode tracks `Sources/`, `MCP/` and `Shared/` as synchronized folders. Add app and server files to the corresponding folder to include them in both production and test builds. Keep test-only drivers under `Tests/`. Swift Package Manager discovers core sources automatically. The Xcode configuration is `Diffside.xcodeproj/project.xcproj`.
 

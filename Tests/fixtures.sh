@@ -70,9 +70,11 @@ case "$1" in
     test "$(git -C "$temp/repo" write-tree)" = "$(cat "$temp/index")"
     test "$(git -C "$temp/repo" branch --show-current)" = feature
     ;;
-  windows)
+  images)
     # The window test verifies the Russian trail name after switching from a map to code.
     ./Tests/image-demo.sh "$temp/Trails" ru
+    ;;
+  windows)
     work="$temp/work"
     git init -q -b main "$work"
     cd "$work"

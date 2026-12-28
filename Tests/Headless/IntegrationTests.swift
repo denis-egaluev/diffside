@@ -159,38 +159,64 @@ struct IntegrationTests {
     try #require(
       try Data(contentsOf: cursor.file) == foreign, "stale button never removes replacement")
     print("MCP discovery, JSON profiles, JSONC preservation, conflict and stale-state tests passed")
-    // Only the explicit disposable directories are exposed to the CLIs.
-    let cli = IntegrationService(
-      profile: home, helper: helper,
-      directories: [
-        fm.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin"),
-        URL(fileURLWithPath: "/opt/homebrew/bin"), URL(fileURLWithPath: "/usr/local/bin"),
-      ], apps: [:])
-    for item in await cli.scan() where item.id == .codex || item.id == .claudeCode {
-      try #require(item.file.path.hasPrefix(root.path + "/"), "isolated client")
-      if item.id == .codex {
-        try #require(
-          !fm.fileExists(atPath: item.file.deletingLastPathComponent().path),
-          "scan does not create config")
-        let fresh = try await cli.set(true, for: item)
-        _ = try await cli.set(false, for: fresh)
-      }
-      try fm.createDirectory(
-        at: item.file.deletingLastPathComponent(), withIntermediateDirectories: true)
-      let fixture =
-        item.id == .codex
-        ? "[mcp_servers.other]\ncommand = \"/bin/echo\"\n"
-        : #"{"mcpServers":{"other":{"command":"/bin/echo"}}}"#
-      try Data(fixture.utf8).write(to: item.file)
-      let on = try await cli.set(true, for: item)
-      try #require(on.state == .configured, "CLI \(item.id)")
-      let off = try await cli.set(false, for: on)
-      let text = try String(contentsOf: item.file, encoding: .utf8)
+  }
+
+  private static let cliPaths = [
+    FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin"),
+    URL(fileURLWithPath: "/opt/homebrew/bin"), URL(fileURLWithPath: "/usr/local/bin"),
+  ]
+
+  private static func installed(_ client: MCPClient) -> Bool {
+    guard let name = client.executable else { return false }
+    return cliPaths.contains { FileManager.default.isExecutableFile(atPath: $0.appendingPathComponent(name).path) }
+  }
+
+  @Test("Codex registration in a temporary profile", .enabled(if: installed(.codex)))
+  func codex() async throws { try await registration(.codex) }
+
+  @Test("Claude Code registration in a temporary profile", .enabled(if: installed(.claudeCode)))
+  func claude() async throws { try await registration(.claudeCode) }
+
+  private func registration(_ client: MCPClient) async throws {
+    let fixture = try Fixtures()
+    defer { fixture.remove() }
+    let fm = FileManager.default
+    let root = fixture.folder.appendingPathComponent(
+      "Diffside test")
+    try fm.createDirectory(at: root, withIntermediateDirectories: true)
+    let home = IntegrationHome(
+      home: root, environment: ["CLAUDE_CONFIG_DIR": root.appendingPathComponent(".claude").path])
+    let helper = root.appendingPathComponent("Тест с пробелами.app/Contents/MacOS/diffside-mcp")
+    try fm.createDirectory(
+      at: helper.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try #require(
+      fm.createFile(atPath: helper.path, contents: Data(), attributes: [.posixPermissions: 0o700]),
+      "test helper")
+    let cli = IntegrationService(profile: home, helper: helper, directories: Self.cliPaths, apps: [:])
+    let item = try #require(await cli.scan().first { $0.id == client })
+    try #require(item.file.path.hasPrefix(root.path + "/"), "isolated client")
+    if item.id == .codex {
       try #require(
-        off.state == .available && text.contains("other") && !text.contains("diffside-mcp"),
-        "CLI untouched registrations")
-      print("\(item.id.rawValue) connect and disconnect passed in isolated user profile")
+        !fm.fileExists(atPath: item.file.deletingLastPathComponent().path),
+        "scan does not create config")
+      let fresh = try await cli.set(true, for: item)
+      _ = try await cli.set(false, for: fresh)
     }
+    try fm.createDirectory(
+      at: item.file.deletingLastPathComponent(), withIntermediateDirectories: true)
+    let config =
+      item.id == .codex
+      ? "[mcp_servers.other]\ncommand = \"/bin/echo\"\n"
+      : #"{"mcpServers":{"other":{"command":"/bin/echo"}}}"#
+    try Data(config.utf8).write(to: item.file)
+    let on = try await cli.set(true, for: item)
+    try #require(on.state == .configured, "CLI \(item.id)")
+    let off = try await cli.set(false, for: on)
+    let text = try String(contentsOf: item.file, encoding: .utf8)
+    try #require(
+      off.state == .available && text.contains("other") && !text.contains("diffside-mcp"),
+      "CLI untouched registrations")
+    print("\(item.id.rawValue) connect and disconnect passed in isolated user profile")
   }
 }
 

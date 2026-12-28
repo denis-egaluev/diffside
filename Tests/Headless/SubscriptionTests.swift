@@ -3,66 +3,6 @@ import DiffsideCore
 import Darwin
 import Foundation
 
-private typealias Packet = [String: Any]
-
-private final class Stdio {
-  private let process = Process()
-  private let input = Pipe()
-  private let output = Pipe()
-  private var buffer = Data()
-
-  init(executable: URL, database: URL) throws {
-    process.executableURL = executable
-    process.environment = ReviewClient.environment(database: database)
-    process.standardInput = input
-    process.standardOutput = output
-    try process.run()
-  }
-
-  func close() {
-    input.fileHandleForWriting.closeFile()
-    process.waitUntilExit()
-  }
-
-  func send(_ id: Int?, _ method: String, _ params: Packet = [:]) throws {
-    var packet: Packet = ["jsonrpc": "2.0", "method": method, "params": params]
-    packet["id"] = id
-    var data = try JSONSerialization.data(withJSONObject: packet)
-    data.append(10)
-    try input.fileHandleForWriting.write(contentsOf: data)
-  }
-
-  func read(_ timeout: Int32 = 3000) throws -> Packet? {
-    let stream = output.fileHandleForReading
-    while !buffer.contains(10) {
-      var fd = pollfd(fd: stream.fileDescriptor, events: Int16(POLLIN), revents: 0)
-      guard poll(&fd, 1, timeout) > 0 else { return nil }
-      let chunk = stream.availableData
-      guard !chunk.isEmpty else { throw Problem("Unexpected end of MCP stream") }
-      buffer.append(chunk)
-    }
-    let end = buffer.firstIndex(of: 10)!
-    let line = Data(buffer[..<end])
-    buffer.removeSubrange(...end)
-    return try JSONSerialization.jsonObject(with: line) as? Packet
-  }
-
-  func result(_ id: Int) throws -> Packet {
-    guard let packet = try read(), packet["id"] as? Int == id,
-      let result = packet["result"] as? Packet
-    else { throw Problem("Missing response \(id)") }
-    return result
-  }
-
-  func payload(_ response: Packet, resource: Bool = false) throws -> Packet {
-    guard let content = response[resource ? "contents" : "content"] as? [Packet],
-      let text = content.first?["text"] as? String,
-      let body = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? Packet
-    else { throw Problem("Missing thread data") }
-    return body
-  }
-}
-
 @Test("Watch for new messages, cancel, resume and paginate subscriptions")
 func subscriptions() throws {
   let fixture = try Fixtures()

@@ -2,7 +2,7 @@ import DiffsideReview
 import AppKit
 import SwiftUI
 
-// Only synthetic captures from Tests/TourShots.swift are used. Coordinates are in the
+// Only synthetic captures from Tests/Harness/TourShots.swift are used. Coordinates are in the
 // sample windows' logical points, independent of the scale of the tour or the display.
 struct TourDemo {
   let size: CGSize

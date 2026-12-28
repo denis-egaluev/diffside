@@ -116,6 +116,19 @@ struct TabSession: Codable {
 final class ReviewTabs {
   #if UI_TEST
     static let shared = ReviewTabs(defaults: nil)
+
+    func resetForChecks(welcome: Bool) {
+      items.forEach { $0.stop() }
+      recent.removeAll()
+      waitingToRestore.removeAll()
+      confirmClose = nil
+      library.value = Preferences()
+      library.showingWelcome = welcome
+      library.welcomeExit = nil
+      library.tourPage = nil
+      active = makeTab()
+      items = [active]
+    }
   #else
     static let shared = ReviewTabs(defaults: .standard)
   #endif
