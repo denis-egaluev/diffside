@@ -17,6 +17,7 @@ struct ReviewToggle: View {
         }
       }
     }
+    .accessibilityIdentifier("review.toggle")
     .accessibilityLabel("Ревью")
     .accessibilityValue("Открытых обсуждений — \(board.openCount). С новыми ответами — \(board.unread.count).")
     .help("Ревью  ⌥⌘R")

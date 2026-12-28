@@ -19,6 +19,7 @@ struct DiscussionEditor: View {
         .font(.body).focused($writing)
         .scrollContentBackground(.hidden)
         .padding(6).frame(height: inline ? 64 : thread == nil ? 116 : 74)
+        .accessibilityIdentifier("review.editor")
         .accessibilityLabel("Текст комментария")
         .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 7))
         .overlay(

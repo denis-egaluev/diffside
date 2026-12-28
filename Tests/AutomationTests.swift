@@ -11,6 +11,7 @@ struct AutomationTests {
     let start = app.buttons["welcome.tour"]
     try #require(start.waitForExistence(timeout: 15))
     try #require(start.wait(for: \.isHittable, toEqual: true, timeout: 4))
+    try app.performAccessibilityAudit(for: .sufficientElementDescription)
     start.click()
     let first = app.staticTexts["tour.title.compare"]
     let second = app.staticTexts["tour.title.progress"]
@@ -35,15 +36,50 @@ struct AutomationTests {
     app.typeKey(.escape, modifierFlags: [])
     try #require(skip.waitForNonExistence(timeout: 5))
     let open = app.buttons["toolbar.newTab"]
-    try #require(open.waitForExistence(timeout: 5))
-    open.click()
+    try click(open)
     let addTab = app.buttons["tabs.add"]
     try #require(addTab.waitForExistence(timeout: 5))
     let close = app.buttons["tabs.closeSelected"]
-    try #require(close.waitForExistence(timeout: 5))
-    close.click()
+    try click(close)
     #expect(addTab.waitForNonExistence(timeout: 5))
     #expect(open.waitForExistence(timeout: 5))
     #expect(app.windows.firstMatch.exists)
+  }
+
+  @Test("A private file comment survives opening another tab")
+  func draftAcrossTabs() async throws {
+    let fixture = try await Task.detached { try Fixtures("comments") }.value
+    defer { fixture.remove() }
+    let app = XCUIApplication()
+    app.launchArguments = [fixture.folder.appendingPathComponent("comments").path]
+    app.launchEnvironment["DIFFSIDE_TEST_DB"] = fixture.folder.appendingPathComponent("test.sqlite3").path
+    app.launch()
+    defer { app.terminate() }
+    try #require(app.buttons["welcome.skip"].waitForExistence(timeout: 10))
+    app.typeKey(.escape, modifierFlags: [])
+    try click(app.buttons["file.next"])
+    let comment = app.buttons["file.comment"]
+    try #require(comment.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+    try click(comment)
+
+    let editor = app.textViews["review.editor"]
+    try click(editor)
+    let draft = "Check this change"
+    editor.typeText(draft)
+    try #require(editor.value as? String == draft)
+
+    try click(app.buttons["toolbar.newTab"])
+    try #require(editor.waitForNonExistence(timeout: 5))
+    try click(app.buttons["tabs.closeSelected"])
+    try #require(editor.waitForExistence(timeout: 5))
+    #expect(editor.value as? String == draft)
+    editor.typeKey("a", modifierFlags: .command)
+    editor.typeKey(.delete, modifierFlags: [])
+  }
+
+  private func click(_ element: XCUIElement) throws {
+    try #require(element.waitForExistence(timeout: 8))
+    try #require(element.wait(for: \.isHittable, toEqual: true, timeout: 5))
+    element.click()
   }
 }

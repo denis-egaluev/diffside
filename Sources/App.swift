@@ -29,9 +29,10 @@ struct Diffside: App {
   @NSApplicationDelegateAdaptor(Delegate.self) var delegate
   private let tabs = ReviewTabs.shared
   private var review: Review { tabs.active }
-  @StateObject private var style = ThemeMonitor.shared
+  private let style = ThemeMonitor.shared
   var body: some Scene {
     Window("Diffside", id: "diffside") {
+      @Bindable var current = review
       ZStack {
         // Mount the split view once, underneath the outgoing welcome scene.
         if !review.showingWelcome || review.welcomeExit != nil {
@@ -90,7 +91,7 @@ struct Diffside: App {
         Text(request.detail)
       }
       .sheet(
-        isPresented: Binding(get: { review.showingTourHelp }, set: { review.showingTourHelp = $0 })
+        isPresented: $current.showingTourHelp
       ) { TourSheet() }
       .alert(
         "Закрыть вкладку без сохранения текста?",
@@ -131,7 +132,7 @@ struct Diffside: App {
 struct ReviewCommands: Commands {
   let tabs: ReviewTabs
   private var m: Review { tabs.active }
-  @ObservedObject var style: ThemeMonitor
+  let style: ThemeMonitor
   @Environment(\.colorScheme) var colors
   private var themeLabel: String {
     let current = style.theme(for: colors)
@@ -229,6 +230,7 @@ struct ReviewCommands: Commands {
         Button("Свернуть все обсуждения") { m.discussions.foldAll(true) }
         Button("Развернуть все обсуждения") { m.discussions.foldAll(false) }
         Button("Комментарий к файлу") { m.newComment() }
+          .accessibilityIdentifier("review.comment")
           .keyboardShortcut("m", modifiers: [.command, .shift])
           .disabled(m.current == nil || m.pending != nil)
         Divider()

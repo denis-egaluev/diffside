@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct AppearancePane: View {
-  @ObservedObject var style: ThemeMonitor
+  @Bindable var style: ThemeMonitor
   let m: Review
   @Environment(\.colorScheme) private var system
   private var selected: EditorTheme { style.theme(for: system) }

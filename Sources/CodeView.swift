@@ -3,12 +3,13 @@ import AppKit
 import SwiftUI
 
 @MainActor
-final class Navigator: ObservableObject {
-  @Published var query = "" { didSet { if query != oldValue { canvas?.search(query) } } }
-  @Published var match = 0
-  @Published var total = 0
-  @Published var fragment = 0
-  weak var canvas: CodeCanvas?
+@Observable
+final class Navigator {
+  var query = "" { didSet { if query != oldValue { canvas?.search(query) } } }
+  var match = 0
+  var total = 0
+  var fragment = 0
+  @ObservationIgnored weak var canvas: CodeCanvas?
   func reset() {
     canvas = nil
     if match != 0 { match = 0 }
@@ -22,7 +23,7 @@ final class Navigator: ObservableObject {
 struct NativeDiff: NSViewRepresentable {
   let model: Review
   @Environment(\.colorScheme) var colors
-  @ObservedObject private var style = ThemeMonitor.shared
+  private let style = ThemeMonitor.shared
   func makeNSView(context: Context) -> CodeHost {
     let editor = model.retainedEditor ?? CodeScroll()
     model.retainedEditor = nil

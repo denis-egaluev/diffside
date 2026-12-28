@@ -55,7 +55,8 @@ struct StyleChoices: Equatable, Codable {
 }
 
 @MainActor
-final class ThemeMonitor: ObservableObject {
+@Observable
+final class ThemeMonitor {
   #if UI_TEST
     static let shared = ThemeMonitor(defaults: nil)
   #else
@@ -63,8 +64,8 @@ final class ThemeMonitor: ObservableObject {
   #endif
   private let defaults: UserDefaults?
   private static let key = "editorAppearance.v1"
-  @Published private(set) var catalog: [EditorTheme] = []
-  @Published var choices: StyleChoices {
+  private(set) var catalog: [EditorTheme] = []
+  var choices: StyleChoices {
     didSet {
       guard choices != oldValue else { return }
       if let data = try? JSONEncoder().encode(choices) { defaults?.set(data, forKey: Self.key) }
@@ -103,9 +104,9 @@ final class ThemeMonitor: ObservableObject {
     next.syncFont = enabled
     choices = next
   }
-  @Published private(set) var settings = AppearanceSettings()
-  private var reader = ThemeReader(source: .installed())
-  private var generation = 0
+  private(set) var settings = AppearanceSettings()
+  @ObservationIgnored private var reader = ThemeReader(source: .installed())
+  @ObservationIgnored private var generation = 0
   var scheme: ColorScheme? {
     switch choices.syncTheme ? settings.mode : choices.mode {
     case 1: .light

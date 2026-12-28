@@ -152,7 +152,8 @@ struct TabStrip: View {
         .padding(.horizontal, 26)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
-      }.accessibilityLabel(item.tabTitle)
+      }.accessibilityIdentifier(selected ? "tabs.current" : "tabs.inactive")
+        .accessibilityLabel(item.tabTitle)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .help(item.tabHelp)
       if selected || hovered == item.id {

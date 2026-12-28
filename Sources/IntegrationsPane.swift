@@ -3,13 +3,14 @@ import AppKit
 import SwiftUI
 
 @MainActor
-final class IntegrationModel: ObservableObject {
-  @Published private(set) var clients = [InstalledClient]()
-  @Published private(set) var loading = false
-  @Published private(set) var loaded = false
-  @Published private(set) var changing: MCPClient?
-  @Published private(set) var message: String?
-  @Published private(set) var failed = false
+@Observable
+final class IntegrationModel {
+  private(set) var clients = [InstalledClient]()
+  private(set) var loading = false
+  private(set) var loaded = false
+  private(set) var changing: MCPClient?
+  private(set) var message: String?
+  private(set) var failed = false
   private let service: IntegrationService
   init(service: IntegrationService = .installed()) { self.service = service }
 
@@ -47,7 +48,7 @@ final class IntegrationModel: ObservableObject {
 }
 
 struct IntegrationsPane: View {
-  @StateObject private var model = IntegrationModel()
+  @State private var model = IntegrationModel()
   @State private var copied = false
   @State private var activity = [String: MCPActivity]()
   private func reloadActivity() {

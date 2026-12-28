@@ -165,6 +165,7 @@ private struct FileHeader: View {
       .accessibilityLabel(
         m.hasPicture ? String(localized: "Комментарий к изображению целиком") : String(localized: "Комментарий к файлу")
       )
+      .accessibilityIdentifier("file.comment")
       .help(m.hasPicture ? String(localized: "Комментарий к изображению целиком  ⇧⌘M") : String(localized: "Комментарий к файлу  ⇧⌘M"))
       .disabled(m.pending != nil)
       Divider().frame(height: 13)
@@ -180,7 +181,7 @@ private struct FileHeader: View {
         m.advance(1)
       } label: {
         Image(systemName: "chevron.down")
-      }.help("Следующий файл  J")
+      }.accessibilityIdentifier("file.next").accessibilityLabel("Следующий файл").help("Следующий файл  J")
     }.font(.system(size: 11.5)).controlSize(.small).buttonStyle(.borderless)
       .padding(.horizontal, 12).frame(height: 33)
       .background(Color(nsColor: .windowBackgroundColor))
@@ -189,7 +190,7 @@ private struct FileHeader: View {
 
 private struct StatusBar: View {
   let m: Review
-  @ObservedObject var nav: Navigator
+  @Bindable var nav: Navigator
   @State private var keys = false
   @State private var reading: Int?
   var body: some View {
@@ -302,7 +303,7 @@ private struct KeyboardHelp: View {
 
 private struct FindBar: View {
   let m: Review
-  @ObservedObject var nav: Navigator
+  @Bindable var nav: Navigator
   @FocusState private var active: Bool
   var body: some View {
     HStack {

@@ -101,7 +101,7 @@ actor IntegrationService {
     let home = FileManager.default.homeDirectoryForCurrentUser
     #if UI_TEST
       let scratch = Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent(
-        "client-profiles")
+        "client-profiles-\(UUID().uuidString)")
       try? FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
       let profile = IntegrationHome(
         home: scratch,
