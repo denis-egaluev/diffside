@@ -366,10 +366,16 @@ final class ReviewTabs {
       }
       return
     }
-    do {
-      guard let request = try active.discussions.navigation(url) else { return }
-      show(request)
-    } catch { active.alert = error.localizedDescription }
+    // Only acknowledge the one-time token after the editor can be left safely.
+    let tab = active
+    tab.discussions.afterSaving { [self] in
+      Task {
+        do {
+          guard let request = try await tab.discussions.navigation(url) else { return }
+          show(request)
+        } catch { tab.alert = error.localizedDescription }
+      }
+    }
   }
 
   func show(_ request: ReviewTarget) {
@@ -437,7 +443,7 @@ final class ReviewTabs {
           library.value.cleanHistory(now: now, revisited: Set(items.flatMap { $0.viewedKeys }))
           save()
         }
-        active.discussions.clean(now: now)
+        await active.discussions.clean(now: now)
         cleanup = now
       }
       checkGit()

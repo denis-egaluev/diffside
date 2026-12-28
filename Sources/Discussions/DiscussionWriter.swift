@@ -9,10 +9,10 @@ actor DiscussionWriter {
 
   init(location: URL) { self.location = location }
 
-  func write(_ change: @Sendable (ReviewStore) throws -> Void) throws {
+  func write<Value: Sendable>(_ change: @Sendable (ReviewStore) throws -> Value) throws -> Value {
     try Task.checkCancellation()
     let store = try connection ?? ReviewStore(url: location)
     connection = store
-    try change(store)
+    return try change(store)
   }
 }

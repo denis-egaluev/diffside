@@ -297,17 +297,17 @@ final class Discussions {
     return connection
   }
 
-  func navigation(_ url: URL) throws -> ReviewTarget? {
+  func navigation(_ url: URL) async throws -> ReviewTarget? {
     guard url.scheme == ReviewTarget.scheme, url.host == "show",
       let token = UUID(uuidString: url.lastPathComponent)
     else { return nil }
-    return try store().consume(token.uuidString)
+    return try await writer.write { try $0.consume(token.uuidString) }
   }
 
-  func clean(now: Date) {
+  func clean(now: Date) async {
     do {
-      try store().clean(now: now)
-      if scope != nil { try reload() }
+      try await writer.write { try $0.clean(now: now) }
+      sync()
     } catch { self.error = error.localizedDescription }
   }
 
@@ -394,13 +394,14 @@ final class Discussions {
   }
 
   private func perform(
-    _ action: @escaping @Sendable (ReviewStore) throws -> Void, committed: () -> Void
+    consumesEditor: Bool, _ action: @escaping @Sendable (ReviewStore) throws -> Void,
+    committed: () -> Void
   ) async {
     guard !submitting else { return }
     submitting = true
     defer { submitting = false }
     invalidateNavigation()
-    autosave?.cancel()
+    if consumesEditor { autosave?.cancel() }
     _ = await checkpoint?.value
     do {
       try await writer.write(action)
@@ -518,7 +519,7 @@ final class Discussions {
     let snapshot = await snapshotTask?.value ?? draftImage
     let id = editingID
     guard !submitting, text == body, composing == anchor, self.scope == scope else { return }
-    await perform { db in
+    await perform(consumesEditor: true) { db in
       try db.create(
         in: scope, anchor: anchor, body: body, published: !asDraft,
         draftID: id, snapshot: snapshot)
@@ -541,7 +542,7 @@ final class Discussions {
       }
     }
     let id = selected == thread.id ? editingID : nil
-    await perform { db in
+    await perform(consumesEditor: selected == thread.id) { db in
       try db.change(thread, in: review.id, action: action, draftID: id)
     } committed: {
       if selected == thread.id {

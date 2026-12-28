@@ -1,3 +1,4 @@
+import Foundation
 import DiffsideCore
 import SQLite3
 import Testing
@@ -87,6 +88,43 @@ struct DraftNavigationTests {
     #expect(observer.threads.first?.messages.first?.body == "Second")
     #expect(observer.savedDrafts.isEmpty)
     #expect(board.savedDrafts.isEmpty)
+  }
+
+  @Test("An MCP navigation token survives a failed checkpoint and can be retried")
+  func pendingNavigation() async throws {
+    let fixture = try await Task.detached { try Fixtures("comments") }.value
+    defer { fixture.remove() }
+    let tabs = ReviewTabs(defaults: nil)
+    let tab = tabs.active
+    let path = fixture.folder.appendingPathComponent("comments").path
+    tab.open(path)
+    try await waitFor { !tab.busy && tab.pending == nil && tab.preview != nil }
+    let board = tab.discussions
+    let store = try ReviewStore(url: board.location)
+    let request = try await Task.detached {
+      try ReviewTarget.resolve(
+        worktree: path, base: "main", target: nil, mode: nil, commit: nil, path: nil,
+        side: nil, line: nil, startLine: nil)
+    }.value
+    let token = try store.enqueue(request)
+    let url = try #require(URL(string: "\(ReviewTarget.scheme)://show/\(token)"))
+    tab.newComment()
+    board.text = "Private comment"
+
+    var lock: OpaquePointer?
+    try #require(sqlite3_open(board.location.path, &lock) == SQLITE_OK)
+    defer { sqlite3_close(lock) }
+    try #require(sqlite3_exec(lock, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK)
+    tabs.handle(url)
+    try await waitFor { board.error != nil }
+    #expect(try store.pending(token))
+    #expect(tabs.items.count == 1)
+    try #require(sqlite3_exec(lock, "ROLLBACK", nil, nil, nil) == SQLITE_OK)
+    tabs.handle(url)
+    try await waitFor { tabs.items.count == 2 && !tabs.active.busy }
+    #expect(try !store.pending(token))
+    #expect(board.text == "Private comment")
+    #expect(tabs.active.discussions.text.isEmpty)
   }
 
   private func waitFor(_ predicate: () -> Bool) async throws {
