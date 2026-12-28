@@ -7,6 +7,7 @@ Compare branches, leave feedback on code or images, and check the fix in the sam
 <p align="center">
   <a href="#install">Install</a> ·
   <a href="#review-with-an-agent">Connect an agent</a> ·
+  <a href="https://github.com/users/denis-egaluev/projects/3/views/1">Backlog</a> ·
   <a href="CONTRIBUTING.md">Contribute</a> ·
   <a href="README.ru.md">Русский</a>
 </p>

@@ -7,6 +7,7 @@
 <p align="center">
   <a href="#установка">Установка</a> ·
   <a href="#ревью-с-агентом">Ревью с агентом</a> ·
+  <a href="https://github.com/users/denis-egaluev/projects/3/views/1">Бэклог</a> ·
   <a href="CONTRIBUTING.md">Участие в проекте</a> ·
   <a href="README.md">English</a>
 </p>
