@@ -95,8 +95,7 @@ struct ReviewInspector: View {
 
   private func resumeDraft(_ draft: EditorDraft) {
     if let owner = m.tabs?.items.first(where: { $0.discussions.editingID == draft.id }) {
-      m.tabs?.activate(owner)
-      owner.discussions.visible = true
+      m.tabs?.activate(owner) { owner.discussions.visible = true }
       return
     }
     board.restoreDraft(draft)
@@ -436,7 +435,7 @@ struct ReviewInspector: View {
             Spacer()
             Button("Изменить черновик") { board.editDraft(thread) }
           }
-          Button("Опубликовать") { board.apply(.publish, to: thread) }
+          Button("Опубликовать") { Task { await board.apply(.publish, to: thread) } }
             .buttonStyle(.borderedProminent)
         }.padding(12)
       }

@@ -36,7 +36,7 @@ struct Detail: View {
             Text(problem).textSelection(.enabled)
           } actions: {
             if !m.commit.isEmpty {
-              Button("Все коммиты") { m.chooseRef("", for: "commit") }
+              Button("Все коммиты") { m.chooseRef("", for: .commit) }
             } else {
               Button("Повторить", action: m.refresh)
             }
@@ -62,7 +62,7 @@ struct Detail: View {
             } else if m.hasSourceFilter {
               Button("Показать локальные изменения") { m.setLocal(true) }
             } else {
-              Button("Выбрать ветку") { m.showBranch = "target" }
+              Button("Выбрать ветку") { m.showBranch = .target }
             }
           }
         } else if let data = m.preview {
@@ -196,7 +196,7 @@ private struct StatusBar: View {
     HStack(spacing: 10) {
       if let d = m.diff, m.includesCommits {
         let title = m.commit.isEmpty ? String(localized: "Все коммиты · \(d.count)") : String(localized: "Коммит \(String(m.commit.prefix(8)))")
-        RefButton(m: m, which: "commit", title: title).fixedSize().disabled(d.commits.isEmpty)
+        RefButton(m: m, which: .commit, title: title).fixedSize().disabled(d.commits.isEmpty)
       }
       if m.ignore {
         Button(action: m.toggleWhitespace) {

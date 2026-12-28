@@ -4,7 +4,7 @@ struct WindowGuard: NSViewRepresentable {
   let tabs: ReviewTabs
   func makeNSView(context: Context) -> Monitor { Monitor(tabs) }
   func updateNSView(_ view: Monitor, context: Context) {
-    view.protect = tabs.items.contains { $0.discussions.hasText }
+    view.protect = tabs.needsExitConfirmation
   }
 
   final class Monitor: NSView {
@@ -83,7 +83,11 @@ struct WindowGuard: NSViewRepresentable {
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
       guard original?.windowShouldClose?(sender) != false else { return false }
-      return tabs.confirmExit()
+      guard tabs.needsExitConfirmation else { return true }
+      Task {
+        if await tabs.confirmExit() { sender.performClose(nil) }
+      }
+      return false
     }
   }
 }

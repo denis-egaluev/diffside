@@ -115,6 +115,7 @@
         { "path": "ThemeTests.swift", "index": true, "target-membership": [ "DiffsideTests/compile-sources" ] },
         { "path": "TourShots.swift", "index": true, "target-membership": [ "DiffsideHarness/compile-sources" ] },
         { "path": "UITest.swift", "index": true, "target-membership": [ "DiffsideHarness/compile-sources" ] },
+        { "path": "DraftNavigationTests.swift", "index": true, "target-membership": [ "DiffsideWindowTests/compile-sources" ] },
         { "path": "WindowTests.swift", "index": true, "target-membership": [ "DiffsideWindowTests/compile-sources" ] },
         { "path": "fixtures.sh", "index": true },
         { "path": "image-demo.sh", "index": true },

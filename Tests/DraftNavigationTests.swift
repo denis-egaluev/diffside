@@ -1,0 +1,99 @@
+import DiffsideCore
+import SQLite3
+import Testing
+@testable import DiffsideHarness
+
+@MainActor
+struct DraftNavigationTests {
+  enum Destination: CaseIterable, Sendable {
+    case target, base, whitespace, scope, newTab, existingTab
+  }
+
+  @Test("A failed checkpoint aborts the entire change", arguments: Destination.allCases)
+  func failedTransition(_ destination: Destination) async throws {
+    let fixture = try await Task.detached { try Fixtures("comments") }.value
+    defer { fixture.remove() }
+    let tabs = ReviewTabs(defaults: nil)
+    let other = tabs.active
+    tabs.newTab()
+    let tab = tabs.active
+    let path = fixture.folder.appendingPathComponent("comments").path
+    tab.open(path)
+    try await waitFor { !tab.busy && tab.pending == nil && tab.preview != nil }
+    let board = tab.discussions
+    let before = try #require(tab.savedTab)
+    let original = try #require(tab.diff)
+    let originalBase = tab.library.value.bases
+    tab.newComment()
+    board.text = "Private comment"
+    try #require(await board.flushDraft())
+    board.text = "Unsent edit"
+
+    var lock: OpaquePointer?
+    try #require(sqlite3_open(board.location.path, &lock) == SQLITE_OK)
+    defer { sqlite3_close(lock) }
+    try #require(sqlite3_exec(lock, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK)
+    let start = ContinuousClock.now
+    switch destination {
+    case .target: tab.chooseRef(before.scope.base, for: .target)
+    case .base: tab.chooseRef("HEAD", for: .base)
+    case .whitespace: tab.setIgnoreWhitespace(true)
+    case .scope: tab.setLocal(false)
+    case .newTab: tabs.newTab(path)
+    case .existingTab: tabs.activate(other)
+    }
+    #expect(start.duration(to: .now) < .milliseconds(500))
+    try await waitFor { board.error != nil }
+    #expect(tabs.items.count == 2)
+    #expect(tabs.active === tab)
+    #expect(tab.diff == original)
+    #expect(tab.savedTab?.scope == before.scope)
+    #expect(tab.savedTab?.mode == before.mode)
+    #expect(tab.ignore == before.ignore)
+    #expect(board.scope == before.scope)
+    #expect(tab.library.value.bases == originalBase)
+    #expect(board.text == "Unsent edit")
+    try #require(sqlite3_exec(lock, "ROLLBACK", nil, nil, nil) == SQLITE_OK)
+    tabs.newTab()
+    try await waitFor { tabs.items.count == 3 }
+    #expect(tabs.active !== tab)
+    #expect(board.savedDrafts.map(\.text) == ["Unsent edit"])
+    #expect(tabs.active.discussions.location == board.location)
+    tabs.activate(tab)
+    #expect(board.text == "Unsent edit")
+  }
+
+  @Test("Typing cancels pending navigation and publishing consumes the latest draft")
+  func superseded() async throws {
+    let fixture = try await Task.detached { try Fixtures("comments") }.value
+    defer { fixture.remove() }
+    let tabs = ReviewTabs(defaults: nil)
+    let tab = tabs.active
+    tab.open(fixture.folder.appendingPathComponent("comments").path)
+    try await waitFor { !tab.busy && tab.pending == nil && tab.preview != nil }
+    let board = tab.discussions
+    tab.newComment()
+    board.text = "First"
+    tabs.newTab()
+    board.text = "Second"
+    try #require(await board.flushDraft())
+    #expect(tabs.items.count == 1)
+    #expect(board.savedDrafts.map(\.text) == ["Second"])
+    let observer = Discussions(testLocation: board.location)
+    observer.attach(try #require(board.scope))
+    #expect(observer.savedDrafts.count == 1)
+    await board.save()
+    observer.sync()
+    #expect(observer.threads.first?.messages.first?.body == "Second")
+    #expect(observer.savedDrafts.isEmpty)
+    #expect(board.savedDrafts.isEmpty)
+  }
+
+  private func waitFor(_ predicate: () -> Bool) async throws {
+    let deadline = ContinuousClock.now + .seconds(10)
+    while !predicate() {
+      guard ContinuousClock.now < deadline else { throw Problem("Timed out waiting for review state") }
+      try await Task.sleep(for: .milliseconds(20))
+    }
+  }
+}

@@ -45,19 +45,20 @@ struct DiscussionEditor: View {
         .buttonStyle(.plain)
         Spacer(minLength: 0)
         if thread == nil {
-          Button("В черновики") { board.save(asDraft: true) }
+          Button("В черновики") { Task { await board.save(asDraft: true) } }
             .help("Сохранить комментарий в черновиках. Его видите только вы.")
             .disabled(!valid)
         }
         if thread?.published == true {
-          Button("В черновики") { board.parkDraft() }
+          Button("В черновики") { Task { await board.parkDraft() } }
             .help("Сохранить ответ в черновиках. Его видите только вы.").disabled(!valid)
         }
         Button(title) {
           if let thread {
-            board.apply(thread.published ? .reply(board.text) : .edit(board.text), to: thread)
+            let action: ReviewStore.Action = thread.published ? .reply(board.text) : .edit(board.text)
+            Task { await board.apply(action, to: thread) }
           } else {
-            board.save()
+            Task { await board.save() }
           }
         }
         .buttonStyle(.borderedProminent).keyboardShortcut(.return, modifiers: .command)
@@ -65,6 +66,7 @@ struct DiscussionEditor: View {
         .help(title + "  ⌘↩")
       }.controlSize(.small)
     }
+    .disabled(board.submitting)
     .onAppear { if inline || thread == nil || board.editing { writing = true } }
   }
 }
@@ -74,7 +76,7 @@ struct ResolutionButton: View {
   let thread: ReviewThread
   var body: some View {
     Button {
-      board.apply(.resolve(!thread.resolved), to: thread)
+      Task { await board.apply(.resolve(!thread.resolved), to: thread) }
     } label: {
       Label(
         thread.resolved ? String(localized: "Открыть снова") : String(localized: "Отметить как решённое"),
@@ -229,7 +231,7 @@ struct InlineReview: View {
               HStack {
                 Button("Изменить черновик") { board.editDraft(thread, inPlace: true) }
                 Spacer()
-                Button("Опубликовать") { board.apply(.publish, to: thread) }
+                Button("Опубликовать") { Task { await board.apply(.publish, to: thread) } }
               }.controlSize(.small)
                 .disabled(board.selected == thread.id && board.editing)
             }

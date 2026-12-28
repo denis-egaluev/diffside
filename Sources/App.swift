@@ -7,7 +7,10 @@ final class Delegate: NSObject, NSApplicationDelegate {
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-    ReviewTabs.shared.confirmExit() ? .terminateNow : .terminateCancel
+    let tabs = ReviewTabs.shared
+    guard tabs.needsExitConfirmation else { return .terminateNow }
+    Task { sender.reply(toApplicationShouldTerminate: await tabs.confirmExit()) }
+    return .terminateLater
   }
 
   func applicationWillTerminate(_ notification: Notification) { ReviewTabs.shared.save() }
@@ -79,7 +82,8 @@ struct Diffside: App {
         presenting: review.discussions.deletion
       ) { request in
         Button("Удалить", role: .destructive) {
-          review.discussions.apply(request.action, to: request.thread)
+          let board = review.discussions
+          Task { await board.apply(request.action, to: request.thread) }
         }
         Button("Отмена", role: .cancel) {}
       } message: { request in
@@ -355,10 +359,10 @@ struct ReviewToolbar: ToolbarContent {
             .padding(.horizontal, 12)
         } else {
           HStack(spacing: 2) {
-            RefButton(m: m, which: "base", title: m.ref(m.base))
+            RefButton(m: m, which: .base, title: m.ref(m.base))
             Image(systemName: "arrow.left").imageScale(.small).foregroundStyle(.secondary)
               .accessibilityHidden(true)
-            RefButton(m: m, which: "target", title: m.ref(m.target))
+            RefButton(m: m, which: .target, title: m.ref(m.target))
           }.font(.system(size: 12.5, weight: .medium)).padding(.horizontal, 5)
             .accessibilityElement(children: .contain)
         }
@@ -411,7 +415,7 @@ struct ReviewToolbar: ToolbarContent {
           Toggle("Перенос строк", isOn: $m.prefs.wrap)
           Toggle(
             "Не учитывать пробелы",
-            isOn: Binding(get: { m.ignore }, set: { _ in m.toggleWhitespace() }))
+            isOn: Binding(get: { m.ignore }, set: m.setIgnoreWhitespace))
           Divider()
         }
         Button("Скопировать относительный путь", action: m.copyPath)
@@ -478,29 +482,29 @@ private struct ComparisonPicker<Mode: Equatable>: NSViewRepresentable {
 
 struct RefButton: View {
   let m: Review
-  let which: String
+  let which: RefKind
   let title: String
   @State private var hovered = false
   var spokenTitle: String {
-    which == "commit" ? title : (which == "base" ? String(localized: "Базовая ветка, \(title)") : String(localized: "Сравниваемая ветка, \(title)"))
+    which == .commit ? title : (which == .base ? String(localized: "Базовая ветка, \(title)") : String(localized: "Сравниваемая ветка, \(title)"))
   }
   var body: some View {
     Button {
       m.showBranch = which
     } label: {
       HStack(spacing: 5) {
-        Image(systemName: which == "commit" ? "clock.arrow.circlepath" : "arrow.triangle.branch")
+        Image(systemName: which == .commit ? "clock.arrow.circlepath" : "arrow.triangle.branch")
         Text(title).lineLimit(1).truncationMode(.middle)
-          .layoutPriority(which == "base" ? 1 : 0)
-        if which == "commit" {
+          .layoutPriority(which == .base ? 1 : 0)
+        if which == .commit {
           Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(
             .secondary)
         }
       }
-      .padding(.horizontal, which == "commit" ? 0 : 11)
-      .frame(height: which == "commit" ? nil : 28)
+      .padding(.horizontal, which == .commit ? 0 : 11)
+      .frame(height: which == .commit ? nil : 28)
       .background {
-        if which != "commit" && (hovered || m.showBranch == which) {
+        if which != .commit && (hovered || m.showBranch == which) {
           Capsule().fill(.primary.opacity(0.09))
         }
       }
@@ -511,13 +515,13 @@ struct RefButton: View {
     .accessibilityElement(children: .ignore)
     .accessibilityAddTraits(.isButton)
     .accessibilityAction { m.showBranch = which }
-    .accessibilityIdentifier("ref." + which)
+    .accessibilityIdentifier("ref." + which.rawValue)
     .accessibilityLabel(spokenTitle)
     .help(
-      which == "commit"
+      which == .commit
         ? String(localized: "Показать изменения одного коммита или всей ветки")
-        : (which == "base" ? String(localized: "Базовая ветка · \(title)") : String(localized: "Сравниваемая ветка · \(title)"))
-          + ((which == "base" ? m.base : m.target).hasPrefix("refs/remotes/")
+        : (which == .base ? String(localized: "Базовая ветка · \(title)") : String(localized: "Сравниваемая ветка · \(title)"))
+          + ((which == .base ? m.base : m.target).hasPrefix("refs/remotes/")
             ? String(localized: " · локальная копия удалённой ветки") : "")
     )
     .popover(
@@ -532,16 +536,16 @@ struct RefButton: View {
 
 struct RefPicker: View {
   let m: Review
-  let which: String
+  let which: RefKind
   @State private var query = ""
   @FocusState private var active: Bool
   private var selected: String {
-    which == "base" ? m.base : which == "target" ? m.target : m.commit
+    which == .base ? m.base : which == .target ? m.target : m.commit
   }
   private var items: [Ref] {
-    var all = which == "commit" ? m.diff?.commits ?? [] : m.repo?.info.refs ?? []
-    if which == "target" { all.insert(Ref(name: m.ref("HEAD") + " · HEAD", ref: "HEAD"), at: 0) }
-    if which == "commit" { all.insert(Ref(name: String(localized: "Все коммиты"), ref: ""), at: 0) }
+    var all = which == .commit ? m.diff?.commits ?? [] : m.repo?.info.refs ?? []
+    if which == .target { all.insert(Ref(name: m.ref("HEAD") + " · HEAD", ref: "HEAD"), at: 0) }
+    if which == .commit { all.insert(Ref(name: String(localized: "Все коммиты"), ref: ""), at: 0) }
     return all.filter {
       query.isEmpty || $0.name.localizedCaseInsensitiveContains(query)
         || $0.ref.localizedCaseInsensitiveContains(query)
@@ -549,14 +553,14 @@ struct RefPicker: View {
   }
   var body: some View {
     VStack(spacing: 0) {
-      TextField(which == "commit" ? String(localized: "Найти коммит") : String(localized: "Найти ветку"), text: $query)
+      TextField(which == .commit ? String(localized: "Найти коммит") : String(localized: "Найти ветку"), text: $query)
         .textFieldStyle(.roundedBorder).padding(10).focused($active)
         .onSubmit { if let r = items.first { m.chooseRef(r.ref, for: which) } }
       Divider()
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 1) {
           ForEach(items, id: \.ref) { item in
-            ChoiceRow(item: item, selected: item.ref == selected, commit: which == "commit") {
+            ChoiceRow(item: item, selected: item.ref == selected, commit: which == .commit) {
               m.chooseRef(item.ref, for: which)
             }
           }
@@ -564,7 +568,7 @@ struct RefPicker: View {
         }.padding(6)
       }
     }
-    .frame(width: which == "commit" ? 505 : 428, height: 380)
+    .frame(width: which == .commit ? 505 : 428, height: 380)
     .onAppear { active = true }
   }
 }

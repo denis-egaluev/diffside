@@ -6,6 +6,11 @@ import SwiftUI
 @MainActor @Observable
 final class ReviewLibrary {
   let defaults: UserDefaults?
+  #if UI_TEST
+    // Tabs in one test share the same database, just as they do in the app.
+    let database = ProcessInfo.processInfo.environment["DIFFSIDE_TEST_DB"].map { URL(fileURLWithPath: $0) }
+      ?? FileManager.default.temporaryDirectory.appendingPathComponent("Diffside-\(UUID())/Reviews.sqlite3")
+  #endif
   @ObservationIgnored private let photos = NSMapTable<NSString, ReviewerPhoto>.strongToWeakObjects()
 
   func profile(for identity: GitIdentity?) -> ReviewerProfile? {
@@ -218,16 +223,27 @@ final class ReviewTabs {
 
   @ObservationIgnored private var exiting = false
 
-  func confirmExit() -> Bool {
-    guard !exiting, items.contains(where: { $0.discussions.hasText }) else { return true }
+  @ObservationIgnored private var confirmingExit = false
+
+  var needsExitConfirmation: Bool {
+    !exiting && items.contains { $0.discussions.hasText || $0.discussions.submitting }
+  }
+
+  func confirmExit() async -> Bool {
+    guard !confirmingExit else { return false }
+    confirmingExit = true
+    defer { confirmingExit = false }
     let prompt = NSAlert()
-    let saved = items.map { $0.discussions.flushDraft() }.allSatisfy { $0 }
-    guard saved else {
+    for tab in items {
+      tab.discussions.invalidateNavigation()
+      guard !tab.discussions.submitting else { return false }
+      if await tab.discussions.flushDraft() { continue }
       prompt.messageText = String(localized: "Не удалось сохранить черновик")
       prompt.informativeText = String(localized: "Повторите попытку. Если черновик не удастся сохранить, скопируйте текст перед выходом.")
       prompt.runModal()
       return false
     }
+    guard items.allSatisfy({ $0.discussions.canLeave }) else { return false }
     save()
     prompt.messageText = String(localized: "Выйти из Diffside?")
     prompt.informativeText =
@@ -255,17 +271,36 @@ final class ReviewTabs {
     return item
   }
 
-  @discardableResult func newTab(_ path: String? = nil) -> Review {
+  func newTab(_ path: String? = nil) {
+    active.discussions.afterSaving { [self] in
+      let tab = appendTab()
+      if let path { tab.open(path) }
+    }
+  }
+
+  private func appendTab() -> Review {
     let tab = makeTab()
     items.append(tab)
-    activate(tab)
-    if let path { tab.open(path) }
+    select(tab)
     return tab
   }
 
-  func activate(_ tab: Review, load: Bool = true) {
-    guard tab !== active, items.contains(where: { $0 === tab }) else { return }
-    guard active.discussions.flushDraft() else { return }
+  func activate(_ tab: Review, then action: @escaping @MainActor () -> Void = {}) {
+    guard items.contains(where: { $0 === tab }) else { return }
+    if tab === active {
+      active.discussions.invalidateNavigation()
+      action()
+      return
+    }
+    active.discussions.afterSaving { [self] in
+      guard items.contains(where: { $0 === tab }) else { return }
+      select(tab)
+      action()
+    }
+  }
+
+  private func select(_ tab: Review, load: Bool = true) {
+    active.discussions.invalidateNavigation()
     active.suspend()
     active.discussions.inBackground = true
     recent.removeAll { $0 === tab }
@@ -286,6 +321,7 @@ final class ReviewTabs {
 
   func close(_ tab: Review, discard: Bool = false) {
     guard let index = items.firstIndex(where: { $0 === tab }), items.count > 1 else { return }
+    guard !tab.discussions.submitting else { return }
     if !discard && tab.discussions.hasUnsentText {
       confirmClose = tab
       return
@@ -324,6 +360,10 @@ final class ReviewTabs {
   }
 
   func show(_ request: ReviewTarget) {
+    active.discussions.afterSaving { [self] in showSaved(request) }
+  }
+
+  private func showSaved(_ request: ReviewTarget) {
     active.showingTourHelp = false
     // A follow-up should focus its own comparison. An unsent editor takes precedence.
     let match = ([active] + items).first { tab in
@@ -333,11 +373,11 @@ final class ReviewTabs {
     let tab: Review
     if let match {
       tab = match
-      activate(tab, load: false)
+      if tab !== active { select(tab, load: false) }
     } else if active.isBlank {
       tab = active
     } else {
-      tab = newTab()
+      tab = appendTab()
     }
     tab.discussions.reset()
     tab.open(request.scope.worktree, request: request)

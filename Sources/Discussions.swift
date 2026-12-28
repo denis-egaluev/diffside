@@ -61,6 +61,8 @@ final class Discussions {
   var text = "" {
     didSet {
       guard !restoring else { return }
+      invalidateNavigation()
+      editVersion += 1
       autosave?.cancel()
       if !hasText {
         if let editingID { removeDraft(editingID) }
@@ -68,7 +70,7 @@ final class Discussions {
       }
       autosave = Task { [weak self] in
         do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
-        _ = self?.flushDraft()
+        _ = await self?.flushDraft()
       }
     }
   }
@@ -84,6 +86,13 @@ final class Discussions {
   @ObservationIgnored private var version: String?
   @ObservationIgnored private var autosave: Task<Void, Never>?
   @ObservationIgnored private var restoring = false
+  @ObservationIgnored private lazy var writer = DiscussionWriter(location: location)
+  @ObservationIgnored private var checkpoint: Task<Bool, Never>?
+  @ObservationIgnored private var snapshotTask: Task<Data?, Never>?
+  @ObservationIgnored private var transition = 0
+  @ObservationIgnored private var editVersion = 0
+  @ObservationIgnored private var savedVersion = 0
+  private(set) var submitting = false
   var owner = UUID()
   private(set) var editingID: String?
   private(set) var savedDrafts = [EditorDraft]()
@@ -105,38 +114,106 @@ final class Discussions {
   }
   private(set) var unreadPaths = Set<String>()
 
-  @discardableResult
-  func flushDraft(parked: Bool = false) -> Bool {
-    autosave?.cancel()
+  var canLeave: Bool { !submitting && saved }
+
+  private var saved: Bool {
     guard hasText else { return true }
-    guard let scope, let anchor = composing ?? active?.anchor else { return false }
-    let item = EditorDraft(
-      id: editingID ?? UUID().uuidString, owner: parked ? UUID() : owner, scope: scope,
-      anchor: anchor, thread: selected, editing: editing, text: text, date: Date(),
-      snapshot: draftImage)
-    do {
-      try store().saveDraft(item)
-      editingID = item.id
-      savedDrafts.removeAll { $0.id == item.id }
-      savedDrafts.insert(item, at: 0)
-      return true
-    } catch {
-      self.error = String(localized: "Не удалось сохранить черновик. \(error.localizedDescription)")
-      visible = true
-      return false
+    guard editVersion == savedVersion, let draft = savedDrafts.first(where: { $0.id == editingID }) else { return false }
+    return draft.text == text && draft.anchor == (composing ?? active?.anchor)
+      && draft.scope == scope && draft.thread == selected && draft.editing == editing
+      && draft.owner == owner
+  }
+
+  func invalidateNavigation() { transition += 1 }
+
+  // Keep the no-draft path synchronous for keyboard and table selection. A
+  // second action supersedes a pending one, as does editing the draft again.
+  func afterSaving(_ action: @escaping @MainActor () -> Void) {
+    guard !submitting else { return }
+    invalidateNavigation()
+    if saved {
+      action()
+      return
+    }
+    let ticket = transition
+    Task {
+      guard ticket == transition, await flushDraft(), ticket == transition else { return }
+      action()
     }
   }
 
-  func removeDraft(_ id: String) {
-    do {
-      try store().removeDraft(id)
-      savedDrafts.removeAll { $0.id == id }
-      if id == editingID { editingID = nil }
-    } catch { self.error = error.localizedDescription }
+  func prepareSnapshot(_ image: DiffsideCore.PreviewImage?) {
+    snapshotTask?.cancel()
+    snapshotTask = image.map { frame in
+      Task.detached(priority: .userInitiated) { frame.reviewSnapshot() }
+    }
   }
 
-  func parkDraft() {
-    guard hasText, flushDraft(parked: true) else { return }
+  @discardableResult
+  func flushDraft(parked: Bool = false) async -> Bool {
+    autosave?.cancel()
+    autosave = nil
+    if !parked && saved { return true }
+    guard hasText, let scope, let anchor = composing ?? active?.anchor else { return false }
+    let id = editingID ?? UUID().uuidString
+    editingID = id
+    let version = editVersion
+    let body = text
+    let thread = selected
+    let wasEditing = editing
+    let draftOwner = parked ? UUID() : owner
+    let picture = snapshotTask
+    let existing = draftImage
+    let previous = checkpoint
+    let task = Task { () -> Bool in
+      _ = await previous?.value
+      guard version == editVersion else { return false }
+      let snapshot = await picture?.value ?? existing
+      guard version == editVersion else { return false }
+      let item = EditorDraft(
+        id: id, owner: draftOwner, scope: scope, anchor: anchor, thread: thread,
+        editing: wasEditing, text: body, date: Date(), snapshot: snapshot)
+      do {
+        try await writer.write { try $0.saveDraft(item) }
+        guard version == editVersion, editingID == id, text == body, self.scope == scope,
+          (composing ?? active?.anchor) == anchor else { return false }
+        savedVersion = version
+        savedDrafts.removeAll { $0.id == id }
+        savedDrafts.insert(item, at: 0)
+        return true
+      } catch {
+        guard version == editVersion else { return false }
+        self.error = String(localized: "Не удалось сохранить черновик. \(error.localizedDescription)")
+        visible = true
+        return false
+      }
+    }
+    checkpoint = task
+    return await task.value
+  }
+
+  private func removeDraft(_ id: String) {
+    editingID = nil
+    let previous = checkpoint
+    checkpoint = Task {
+      _ = await previous?.value
+      do {
+        try await writer.write { try $0.removeDraft(id) }
+        savedDrafts.removeAll { $0.id == id }
+        return true
+      } catch {
+        self.error = error.localizedDescription
+        return false
+      }
+    }
+  }
+
+  func parkDraft() async {
+    guard !submitting, hasText else { return }
+    submitting = true
+    defer { submitting = false }
+    invalidateNavigation()
+    guard await flushDraft(parked: true) else { return }
     editingID = nil
     reset()
     filter = .drafts
@@ -163,6 +240,7 @@ final class Discussions {
     restoring = true
     text = item.text
     restoring = false
+    savedVersion = editVersion
     visible = true
     notice =
       item.thread != nil && selected == nil
@@ -233,10 +311,22 @@ final class Discussions {
     } catch { self.error = error.localizedDescription }
   }
 
+  // Once a transition is accepted, keep the old editor out of the incoming
+  // comparison, even if Git takes a while or the request fails.
+  func leaveIfChanging(to next: DiscussionScope) {
+    guard scope != next else { return }
+    editingID = nil
+    reset()
+    scope = nil
+    review = nil
+    savedDrafts = []
+    unread = []
+    unreadPaths = []
+  }
+
   func attach(_ next: DiscussionScope) {
     let changed = next != scope
     if changed {
-      guard flushDraft() else { return }
       editingID = nil
       reset()
       collapsed.removeAll()
@@ -258,7 +348,7 @@ final class Discussions {
   }
 
   func sync() {
-    guard let db, scope != nil else { return }
+    guard !submitting, let db, scope != nil else { return }
     do {
       if try db.dataVersion() != version { try reload() }
     } catch { self.error = error.localizedDescription }
@@ -294,7 +384,7 @@ final class Discussions {
         inline = false
         visible = true
         notice = String(localized: "Обсуждение удалено. Ответ остался в черновиках.")
-        _ = flushDraft()
+        Task { await flushDraft() }
       } else {
         reset()
       }
@@ -303,9 +393,18 @@ final class Discussions {
     error = nil
   }
 
-  private func perform(_ action: (ReviewStore) throws -> Void) {
+  private func perform(
+    _ action: @escaping @Sendable (ReviewStore) throws -> Void, committed: () -> Void
+  ) async {
+    guard !submitting else { return }
+    submitting = true
+    defer { submitting = false }
+    invalidateNavigation()
+    autosave?.cancel()
+    _ = await checkpoint?.value
     do {
-      try action(store())
+      try await writer.write(action)
+      committed()
       try reload()
     } catch {
       try? reload()
@@ -353,6 +452,8 @@ final class Discussions {
   func reset() {
     text = ""
     composing = nil
+    snapshotTask?.cancel()
+    snapshotTask = nil
     draftImage = nil
     selected = nil
     focusedThread = nil
@@ -410,13 +511,18 @@ final class Discussions {
     }
   }
 
-  var draftImage: Data?
-  func save(asDraft: Bool = false) {
+  private var draftImage: Data?
+  func save(asDraft: Bool = false) async {
     guard let scope, let anchor = composing, hasText else { return }
-    perform { db in
+    let body = text
+    let snapshot = await snapshotTask?.value ?? draftImage
+    let id = editingID
+    guard !submitting, text == body, composing == anchor, self.scope == scope else { return }
+    await perform { db in
       try db.create(
-        in: scope, anchor: anchor, body: text, published: !asDraft,
-        draftID: editingID, snapshot: draftImage)
+        in: scope, anchor: anchor, body: body, published: !asDraft,
+        draftID: id, snapshot: snapshot)
+    } committed: {
       editingID = nil
       reset()
       showClosed = false
@@ -424,7 +530,7 @@ final class Discussions {
     }
   }
 
-  func apply(_ action: ReviewStore.Action, to thread: ReviewThread) {
+  func apply(_ action: ReviewStore.Action, to thread: ReviewThread) async {
     guard let review else { return }
     if selected == thread.id && hasText {
       switch action {
@@ -434,9 +540,10 @@ final class Discussions {
         return
       }
     }
-    perform { db in
-      try db.change(
-        thread, in: review.id, action: action, draftID: selected == thread.id ? editingID : nil)
+    let id = selected == thread.id ? editingID : nil
+    await perform { db in
+      try db.change(thread, in: review.id, action: action, draftID: id)
+    } committed: {
       if selected == thread.id {
         editingID = nil
         text = ""
@@ -505,7 +612,7 @@ extension Review {
     } else {
       discussions.start(anchor)
       if discussions.composing == anchor, hasPicture {
-        discussions.draftImage = (picture.pair?.new ?? picture.pair?.old)?.reviewSnapshot()
+        discussions.prepareSnapshot(picture.pair?.new ?? picture.pair?.old)
         if point != nil { revealImagePoint() }
       }
     }

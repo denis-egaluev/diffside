@@ -312,7 +312,7 @@ func runWindowChecks(demo: String? = nil) async throws {
     )
   }
 
-  func reviewContinuity(_ anchor: ReviewAnchor, scope: DiscussionScope) throws {
+  func reviewContinuity(_ anchor: ReviewAnchor, scope: DiscussionScope) async throws {
     let board = Discussions()
     let db = try ReviewStore(url: board.location)
     for i in 1...20 {
@@ -331,12 +331,12 @@ func runWindowChecks(demo: String? = nil) async throws {
     let first = board.filteredThreads[0]
     board.show(first)
     board.text = "Несохранённый ответ"
-    try check(board.flushDraft(), "checkpoint in-progress reply")
+    try check(await board.flushDraft(), "checkpoint in-progress reply")
     let other = Discussions(testLocation: board.location)
     other.attach(scope)
     other.start(anchor)
     other.text = "Частное замечание"
-    try check(other.flushDraft(), "checkpoint second tab")
+    try check(await other.flushDraft(), "checkpoint second tab")
     let relaunched = Discussions(testLocation: board.location)
     relaunched.owner = board.owner
     relaunched.attach(scope)
@@ -354,7 +354,7 @@ func runWindowChecks(demo: String? = nil) async throws {
         && !visible.threads.flatMap(\.messages).contains {
           $0.body == other.text || $0.body == board.text
         }, "editor drafts stay local")
-    relaunched.parkDraft()
+    await relaunched.parkDraft()
     try check(relaunched.otherDrafts.count == 2 && !relaunched.hasText, "explicit draft reply")
     relaunched.filter = .new
     relaunched.show(relaunched.filteredThreads[0])
@@ -389,7 +389,7 @@ func runWindowChecks(demo: String? = nil) async throws {
     board.text = "Проверьте длину маршрута с учётом новой остановки."
     photo.beginImageComment()
     try check(!photo.picture.placing && board.hasText, "protect unfinished comment")
-    board.save()
+    await board.save()
     guard let general = ImageThreads(photo).whole.first else {
       throw Problem("Missing image comment")
     }
@@ -418,7 +418,7 @@ func runWindowChecks(demo: String? = nil) async throws {
         && ImageThreads(photo).pending == point && photo.dividerPosition < 0.44
         && !photo.picture.placing, "show point in the new part of the wipe")
     board.text = "У смотровой значок перекрывает маршрут. Можно сдвинуть его выше?"
-    board.save(asDraft: true)
+    await board.save(asDraft: true)
     guard let draft = ImageThreads(photo).pins.first, let review = board.review else {
       throw Problem("Missing point draft")
     }
@@ -430,7 +430,7 @@ func runWindowChecks(demo: String? = nil) async throws {
     try check(
       published?.count == 1 && published?.first?["thread_id"] as? String == general.id,
       "private point not shared")
-    board.apply(.publish, to: draft)
+    await board.apply(.publish, to: draft)
     let items = try client.call("list_threads", query)["threads"] as? [[String: Any]]
     let anchor =
       items?.first { $0["thread_id"] as? String == draft.id }?["anchor"] as? [String: Any]
@@ -479,14 +479,14 @@ func runWindowChecks(demo: String? = nil) async throws {
     board.visible = false
     try await snap("image-review-side", w)
     board.visible = true
-    board.apply(.resolve(true), to: pin)
+    await board.apply(.resolve(true), to: pin)
     try check(ImageThreads(photo).pins.count == 1, "resolved marker hidden")
     guard let closed = board.threads.first(where: { $0.resolved }) else {
       throw Problem("No resolved marker")
     }
     photo.openThread(closed)
     try check(ImageThreads(photo).pins.count == 2, "inspect resolved point")
-    board.apply(.resolve(false), to: closed)
+    await board.apply(.resolve(false), to: closed)
     photo.openThread(general)
     try check(
       board.panelThread?.id == general.id && ImageThreads(photo).pins.count == 2,
@@ -505,7 +505,7 @@ func runWindowChecks(demo: String? = nil) async throws {
     photo.beginImageComment()
     photo.newComment(at: rectangle)
     board.text = "Проверьте время в плашке после добавления остановки."
-    board.save()
+    await board.save()
     let near = create.merging(["image_x": 649, "image_y": 130, "body": "Оставить значок бинокля?"])
     { _, value in value }
     _ = try client.call("create_thread", near)
@@ -564,13 +564,13 @@ func runWindowChecks(demo: String? = nil) async throws {
     try check(
       board.threads.contains { $0.anchor.imagePoint?.areaHeight == 61 }, "MCP creates region")
     photo.openThread(pin)
-    board.apply(.deleteMessage(pin.messages[1].id), to: pin)
+    await board.apply(.deleteMessage(pin.messages[1].id), to: pin)
     try check(board.error != nil && board.panelThread?.messages.count == 2, "stale delete rejected")
     guard let refreshed = board.panelThread else { throw Problem("Missing refreshed thread") }
-    board.apply(.deleteMessage(refreshed.messages[1].id), to: refreshed)
+    await board.apply(.deleteMessage(refreshed.messages[1].id), to: refreshed)
     try check(board.panelThread?.messages.count == 1, "delete a reply")
     guard let final = board.panelThread else { throw Problem("Missing selected pin") }
-    board.apply(.deleteThread, to: final)
+    await board.apply(.deleteThread, to: final)
     try check(
       board.panelThread == nil && !ImageThreads(photo).pins.contains { $0.id == pin.id },
       "delete a thread and its badge")
@@ -635,8 +635,8 @@ func runWindowChecks(demo: String? = nil) async throws {
       let left = frames.filter { $0.minX < 200 && $0.width > 20 }
       let centered = frames.contains { $0.width > 90 && abs($0.midX - center) < 6 }
       let active = ReviewTabs.shared.active
-      let base = RefButton(m: active, which: "base", title: active.ref(active.base))
-      let target = RefButton(m: active, which: "target", title: active.ref(active.target))
+      let base = RefButton(m: active, which: .base, title: active.ref(active.base))
+      let target = RefButton(m: active, which: .target, title: active.ref(active.target))
       try check(
         base.spokenTitle == (english ? "Base branch, " : "Базовая ветка, ") + active.ref(active.base)
           && target.spokenTitle == (english ? "Branch to compare, " : "Сравниваемая ветка, ") + active.ref(active.target),
@@ -667,7 +667,8 @@ func runWindowChecks(demo: String? = nil) async throws {
     let origin = oldEditor.contentView.bounds.origin.y
     try check(origin > 0, "scrolled original editor")
     let originalPath = m.current?.path
-    let photo = tabs.newTab(demo)
+    tabs.newTab(demo)
+    let photo = tabs.active
     try await waitFor { !photo.busy && photo.hasPicture && photo.pending == nil }
     try check(
       !photo.showingWelcome && photo.current?.path == "TrailCard.png", "new tab shows a tracked PNG"
@@ -844,7 +845,8 @@ func runWindowChecks(demo: String? = nil) async throws {
     tabs.activate(photo)
     try check(photo.viewed, "newly reviewed files are shared")
     try await header("toolbar-three")
-    let scratch = tabs.newTab()
+    tabs.newTab()
+    let scratch = tabs.active
     try check(m.retainedEditor == nil, "drop inactive editors beyond the cache limit")
     try await snap("tab-empty", w)
     tabs.close(scratch)
@@ -940,16 +942,20 @@ func runWindowChecks(demo: String? = nil) async throws {
       !ReviewTabs(defaults: sampleDefaults).active.showingWelcome,
       "closing the first window without finishing does not replay the welcome")
     initialTab.advanceWelcome()
-    let anotherTab = onboarding.newTab()
+    onboarding.newTab()
+    let anotherTab = onboarding.active
     try check(anotherTab.showingWelcome && anotherTab.tourPage == .compare, "shared first tour")
     anotherTab.leaveWelcome(.skip)
     anotherTab.finishWelcome()
     onboarding.activate(initialTab)
+    onboarding.newTab()
     try check(
-      !initialTab.showingWelcome && !onboarding.newTab().showingWelcome, "no replay on tab change")
+      !initialTab.showingWelcome && !onboarding.active.showingWelcome, "no replay on tab change")
     let nextLaunch = ReviewTabs(defaults: sampleDefaults)
+    let firstShowing = nextLaunch.active.showingWelcome
+    nextLaunch.newTab()
     try check(
-      !nextLaunch.active.showingWelcome && !nextLaunch.newTab().showingWelcome,
+      !firstShowing && !nextLaunch.active.showingWelcome,
       "no repeat after skipping, even if tab restoration is off")
     sampleDefaults.removeObject(forKey: "welcomeShown")
     sampleDefaults.set("{}", forKey: "settings")
@@ -1433,7 +1439,7 @@ func runWindowChecks(demo: String? = nil) async throws {
     m.navigator.query = "let"
     try await snap("find", w)
     m.closeFind()
-    m.showBranch = "target"
+    m.showBranch = .target
     await pause(400)
     m.showBranch = nil
     let n3 = m.revision
@@ -1472,7 +1478,7 @@ func runWindowChecks(demo: String? = nil) async throws {
     try await waitFor { !m.busy && m.pending == nil }
     let n6 = m.revision
     if let commit = m.diff?.commits.first?.ref {
-      m.chooseRef(commit, for: "commit")
+      m.chooseRef(commit, for: .commit)
       try await waitFor { m.revision > n6 }
       try check(m.diff?.end == commit && !m.hasFileFilters, "commit picker")
       m.unseen = true
@@ -1485,12 +1491,12 @@ func runWindowChecks(demo: String? = nil) async throws {
       m.commit.isEmpty && m.includesLocal && m.includesCommits && m.diff?.working == true,
       "both sources again")
     if let commit = m.diff?.commits.first?.ref {
-      m.chooseRef(commit, for: "commit")
+      m.chooseRef(commit, for: .commit)
       try await waitFor { !m.busy }
       try check(
         !m.includesLocal && m.includesCommits && m.diff?.working == false,
         "single commit excludes local changes")
-      m.chooseRef("", for: "commit")
+      m.chooseRef("", for: .commit)
       try await waitFor { !m.busy }
       try check(m.includesLocal && m.includesCommits, "restore sources after one commit")
     }
@@ -1574,7 +1580,7 @@ func runWindowChecks(demo: String? = nil) async throws {
     try check(
       board.inline && !board.visible && (unified.discussions.frame("new")?.height ?? 0) > 90,
       "editor under deleted line")
-    board.save(asDraft: true)
+    await board.save(asDraft: true)
     try check(board.drafts == 1 && board.error == nil, "save pending review")
     m.setSplit(true)
     try await waitFor { m.pending == nil && m.navigator.canvas?.drawnRevision == m.revision }
@@ -1587,7 +1593,7 @@ func runWindowChecks(demo: String? = nil) async throws {
     try check(
       splitCanvas.comment(at: point) && board.composing?.side == .new, "right column anchor")
     board.text = "Добавь проверку для пустого значения."
-    board.save()
+    await board.save()
     guard let review = board.review, let thread = review.threads.first,
       let message = thread.messages.first
     else { throw Problem("Missing saved review") }
@@ -1609,7 +1615,7 @@ func runWindowChecks(demo: String? = nil) async throws {
     guard let draft = board.threads.first(where: { !$0.published }) else {
       throw Problem("No draft")
     }
-    board.apply(.publish, to: draft)
+    await board.apply(.publish, to: draft)
     try check(board.drafts == 0 && board.openCount == 2, "publish an individual draft")
     let both = try client.call("list_threads", threadQuery)
     try check((both["threads"] as? [Any])?.count == 2, "both visible")
@@ -1629,7 +1635,7 @@ func runWindowChecks(demo: String? = nil) async throws {
       ])
     board.sync()
     try check(board.unread.contains(thread.id), "agent reply observed")
-    try reviewContinuity(thread.anchor, scope: review.scope)
+    try await reviewContinuity(thread.anchor, scope: review.scope)
     try check(
       MCPActivity.last(.codex, database: board.location)?.version == MCPActivity.serverVersion,
       "reports successful Codex tool call")
@@ -1673,12 +1679,12 @@ func runWindowChecks(demo: String? = nil) async throws {
       board.inline && board.active?.id == active.id
         && (splitCanvas.discussions.frame(thread.id)?.height ?? 0) > expanded.height,
       "inline reply box")
-    board.apply(.reply(board.text), to: active)
+    await board.apply(.reply(board.text), to: active)
     guard let follow = board.threads.first(where: { $0.id == thread.id }) else {
       throw Problem("Lost updated discussion")
     }
     try check(follow.messages.count == 4 && follow.needsReply, "followup for agent")
-    board.apply(.resolve(true), to: follow)
+    await board.apply(.resolve(true), to: follow)
     try await snap("review-resolved", w)
     try check(
       board.openCount == 1 && board.isCollapsed(follow)
@@ -1707,7 +1713,7 @@ func runWindowChecks(demo: String? = nil) async throws {
     try await waitFor { !m.busy && m.pending == nil }
     try check(board.openCount == 1 && board.review?.id == review.id, "review survives reload")
     if let closed = board.threads.first(where: { $0.resolved }) {
-      board.apply(.resolve(false), to: closed)
+      await board.apply(.resolve(false), to: closed)
     }
     try check(board.openCount == 2, "reopen thread")
     board.visible = false
@@ -1729,7 +1735,7 @@ func runWindowChecks(demo: String? = nil) async throws {
       board.composing?.side == .new && board.composing?.startLine == firstNumber
         && board.composing?.line == lastNumber, "side locked during drag")
     board.text = "Проверь этот диапазон."
-    board.save()
+    await board.save()
     try await snap("review-range", w)
     if let rangeThread = board.threads.first(where: { $0.anchor.startLine == firstNumber }) {
       board.toggle(rangeThread)
@@ -1739,14 +1745,14 @@ func runWindowChecks(demo: String? = nil) async throws {
           && rangeCanvas.discussions.highlights[LineKey(old: false, number: firstNumber)] != nil
           && rangeCanvas.discussions.highlights[LineKey(old: false, number: lastNumber)] != nil,
         "collapsed thread keeps range highlighted")
-      board.apply(.resolve(true), to: rangeThread)
+      await board.apply(.resolve(true), to: rangeThread)
       try await snap("review-range-resolved", w)
       let mark = rangeCanvas.discussions.highlights[LineKey(old: false, number: firstNumber)]
       try check(mark?.open == false && mark?.first == true, "resolved range has a muted bracket")
       guard let resolved = board.threads.first(where: { $0.id == rangeThread.id }) else {
         throw Problem("Missing resolved range")
       }
-      board.apply(.resolve(false), to: resolved)
+      await board.apply(.resolve(false), to: resolved)
       board.showClosed = false
     }
     let ranged = try client.call("list_threads", threadQuery)

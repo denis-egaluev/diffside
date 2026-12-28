@@ -2,6 +2,8 @@ import DiffsideCore
 import AppKit
 import SwiftUI
 
+enum RefKind: String { case base, target, commit }
+
 enum Scope: String {
   case all, branch, local
 }
@@ -149,8 +151,8 @@ final class Review: Identifiable {
   var hasFileFilters: Bool { hasSourceFilter || unseen }
 
   func resetFileFilters() {
-    unseen = false
-    if hasSourceFilter { switchScope(.all) }
+    guard hasSourceFilter else { unseen = false; return }
+    switchScope(.all, clearUnseen: true)
   }
 
   func setCommits(_ enabled: Bool) {
@@ -193,9 +195,9 @@ final class Review: Identifiable {
   var focusFiles = false
   var focusFind = 0
   var revision = 0
-  var showBranch: String?
+  var showBranch: RefKind?
   let navigator = Navigator()
-  let discussions = Discussions()
+  let discussions: Discussions
   var currentVersion: String? { positionKey }
   func matchesCurrentImage(_ anchor: ReviewAnchor) -> Bool {
     guard let selection, current?.path == anchor.path, keys.indices.contains(selection) else {
@@ -244,6 +246,7 @@ final class Review: Identifiable {
     cache = PreviewCache()
   }
   func stop() {
+    discussions.invalidateNavigation()
     generation += 1
     clearPreviews()
     tabs = nil
@@ -284,6 +287,11 @@ final class Review: Identifiable {
 
   init(library: ReviewLibrary = ReviewLibrary(defaults: nil)) {
     self.library = library
+    #if UI_TEST
+      discussions = Discussions(testLocation: library.database)
+    #else
+      discussions = Discussions()
+    #endif
     self.prefs = ViewOptions(library.value)
   }
 
@@ -406,7 +414,14 @@ final class Review: Identifiable {
     _ location: String, refresh: Bool = false, request: ReviewTarget? = nil,
     restoring: SavedTab? = nil
   ) {
-    guard discussions.flushDraft() else { return }
+    discussions.afterSaving { [self] in
+      beginOpening(location, refresh: refresh, request: request, restoring: restoring)
+    }
+  }
+
+  private func beginOpening(
+    _ location: String, refresh: Bool, request: ReviewTarget?, restoring: SavedTab?
+  ) {
     rememberPosition()
     if let current = savedTab { resume = current }
     openingPath = location
@@ -420,6 +435,11 @@ final class Review: Identifiable {
           let repository = try Repository(path: location)
           return (repository, GitIdentity.read(repository.git))
         }.value
+        guard ticket == generation else { return }
+        guard await discussions.flushDraft() else {
+          if ticket == generation { openingPath = nil; busy = false }
+          return
+        }
         guard ticket == generation else { return }
         if let request, request.scope.branch != new.info.branch {
           throw Problem(String(localized: "Текущая ветка изменилась. Попросите агента снова открыть сравнение."))
@@ -638,28 +658,36 @@ final class Review: Identifiable {
     if id == "HEAD" { return repo?.info.branch ?? "HEAD" }
     return repo?.info.refs.first { $0.ref == id }?.name ?? id
   }
-  func switchScope(_ value: Scope) {
-    scope = value
-    commit = ""
-    if value != .branch { target = "HEAD" }
-    compare(keep: true)
-  }
-  func chooseRef(_ value: String, for which: String) {
-    showBranch = nil
-    if which == "commit" {
-      commit = value
-    } else {
+  private func switchScope(_ value: Scope, clearUnseen: Bool = false) {
+    guard repo != nil else { return }
+    discussions.afterSaving { [self] in
+      if clearUnseen { unseen = false }
+      scope = value
       commit = ""
-      if which == "base" {
+      if value != .branch { target = "HEAD" }
+      compare(keep: true)
+    }
+  }
+
+  func chooseRef(_ value: String, for which: RefKind) {
+    showBranch = nil
+    guard repo != nil else { return }
+    discussions.afterSaving { [self] in
+      switch which {
+      case .commit: commit = value
+      case .base:
+        commit = ""
         base = value
         library.value.bases[path] = value
-      } else {
+      case .target:
+        commit = ""
         target = value
         scope = value == "HEAD" ? .all : .branch
       }
+      compare()
     }
-    compare()
   }
+
   func clearFilter() {
     folded.removeAll()
     if !unseen && filter.isEmpty { rebuildList() }
@@ -667,8 +695,8 @@ final class Review: Identifiable {
     filter = ""
   }
 
-  func compare(keep: Bool = false, request: ReviewTarget? = nil, restoring: SavedTab? = nil) {
-    guard let repo, discussions.flushDraft() else { return }
+  private func compare(keep: Bool = false, request: ReviewTarget? = nil, restoring: SavedTab? = nil) {
+    guard let repo else { return }
     refreshIssue = nil
     generation += 1
     if keep {
@@ -692,6 +720,9 @@ final class Review: Identifiable {
     let c = commit
     let m = scope.rawValue
     let w = ignore
+    let destination = DiscussionScope(
+      worktree: repo.info.path, branch: repo.info.branch, base: b, target: t, commit: c)
+    discussions.leaveIfChanging(to: destination)
     busy = true
     problem = nil
     selection = nil
@@ -719,10 +750,7 @@ final class Review: Identifiable {
         guard ticket == generation else { return }
         diff = result
         checkedAt = Date()
-        discussions.attach(
-          DiscussionScope(
-            worktree: repo.info.path, branch: repo.info.branch,
-            base: b, target: t, commit: c))
+        discussions.attach(destination)
         totals = counts
         keys = stamps
         if !positions.isEmpty && !files.isEmpty {
@@ -905,10 +933,15 @@ final class Review: Identifiable {
     prefs.context = n
     if let index { loadPreview(index) }
   }
-  func toggleWhitespace() {
-    ignore.toggle()
-    compare(keep: true)
+  func setIgnoreWhitespace(_ enabled: Bool) {
+    guard repo != nil, ignore != enabled else { return }
+    discussions.afterSaving { [self] in
+      ignore = enabled
+      compare(keep: true)
+    }
   }
+
+  func toggleWhitespace() { setIgnoreWhitespace(!ignore) }
   func fold(_ path: String) {
     if filter.isEmpty {
       if !folded.insert(path).inserted { folded.remove(path) }

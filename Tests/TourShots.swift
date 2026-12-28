@@ -126,11 +126,11 @@ func runTourShots() async {
     try save(.comment, frame, area: codeArea, step: "range")
     canvas.endComment()
     board.text = english ? "Can we round the reading time up?" : "Давай округлять время чтения вверх."
-    board.save(asDraft: true)
+    await board.save(asDraft: true)
     guard let draft = board.threads.first, !draft.published else { throw Problem("Missing draft") }
     try await pause()
     try save(.comment, frame, area: codeArea, step: "draft")
-    board.apply(.publish, to: draft)
+    await board.apply(.publish, to: draft)
     guard let review = board.review, let thread = review.threads.first,
       thread.published, thread.anchor.startLine == 5, thread.anchor.line == 6, let first = thread.messages.first
     else { throw Problem("Missing range") }
@@ -176,13 +176,14 @@ func runTourShots() async {
     try save(.revision, content, area: NSRect(x: 0, y: top, width: 792, height: 330))
     sheet.orderOut(nil)
     window.makeKeyAndOrderFront(nil)
-    board.apply(.resolve(true), to: answered)
+    await board.apply(.resolve(true), to: answered)
     guard board.error == nil, board.openCount == 0 else { throw Problem("Unresolved sample") }
     board.visible = false
     m.prefs.size = 11
     m.mark()
     m.rename(english ? "Reading Time" : "Время чтения")
-    let photo = ReviewTabs.shared.newTab(trails)
+    ReviewTabs.shared.newTab(trails)
+    let photo = ReviewTabs.shared.active
     photo.columns = .detailOnly
     photo.imageMode = .wipe
     try await wait { photo.path == trails && !photo.busy && photo.files.count == 3 }
@@ -218,7 +219,7 @@ func runTourShots() async {
     photo.discussions.text = english
       ? "Can we move the Overlook label above the trail?"
       : "Может, перенесём подпись «Смотровая» выше линии маршрута?"
-    photo.discussions.save()
+    await photo.discussions.save()
     photo.discussions.visible = false
     try await pause()
     try save(.pictures, image)
