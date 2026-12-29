@@ -9,7 +9,9 @@ You can compare local changes without an account or an agent. Diffside reads Git
 - **Git identity.** Diffside reads `user.name` and `user.email` for the active worktree. The Git profile is used for local display. Diffside doesn’t add your Git email or photo to MCP replies.
 - **Integration activity.** The `Activity` folder next to the database stores the server version and the time of the last successful tool call for each client.
 
-For local files without a Git object ID, review marks and comment anchors use a SHA-256 digest of the file contents when available. Older marks based on file size and modification time can’t verify the contents, so you may need to mark those files again. Existing discussions are preserved.
+A review mark stores fingerprints of the file in its comparison and the last reviewed version, the selected change sources and a date. It contains no source text or image data. For verified local files, Diffside computes the Git blob ID in memory to recognize the same contents after staging or restoring a file. Comment anchors still use a SHA-256 digest for local contents.
+
+Older marks lack comparison details. Diffside assigns them to a comparison when the reviewed version matches exactly. If the file has already changed before you upgrade, you may need to review it again to establish a baseline. Existing discussions are preserved.
 
 ## When information leaves the app
 

@@ -71,6 +71,122 @@ struct WindowTests {
     #expect(pasteboard.string(forType: .string) == linked)
   }
 
+  @Test("Changed Since Review keeps opened files, skips new files and advances on review")
+  func changedSinceReview() async throws {
+    try await withReview { checks, window in
+      let m = checks.m
+      let root = try #require(m.repo?.git.root)
+      let paths = ["Sources/Review/Article.swift", "Sources/Review/Author.swift"]
+      let original = try Data(contentsOf: root.appendingPathComponent(paths[0]))
+      @MainActor func open(_ path: String) async throws {
+        let i = try #require(m.files.firstIndex { $0.path == path })
+        m.select(i)
+        try await checks.waitFor { m.selection == i && m.pending == nil }
+      }
+      @MainActor func visible() -> [String] { m.visible.map { m.files[$0].path } }
+      for path in paths + ["Tests/Reader.swift"] {
+        try await open(path)
+        m.mark()
+      }
+      let compare = try #require(
+        NSApp.mainMenu?.item(withTitle: String(localized: "Сравнение"))?.submenu)
+      compare.delegate?.menuNeedsUpdate?(compare)
+      let filters = try #require(
+        compare.item(withTitle: String(localized: "Фильтры файлов"))?.submenu)
+      filters.delegate?.menuNeedsUpdate?(filters)
+      let changed = try #require(
+        filters.items.firstIndex { $0.title == String(localized: "Изменились после просмотра") })
+      filters.performActionForItem(at: changed)
+      try await checks.waitFor { m.reviewFilter == .changed }
+      #expect(m.visible.isEmpty && m.hasFileFilters)
+      for path in paths {
+        let edit = String(decoding: original, as: UTF8.self).replacingOccurrences(of: "12", with: "15")
+        try Data(edit.utf8).write(to: root.appendingPathComponent(path))
+      }
+      try Data("struct New {}\n".utf8).write(to: root.appendingPathComponent("New.swift"))
+      await m.checkForChanges()
+      #expect(visible() == paths)
+      try await open(paths[0])
+      #expect(visible() == paths)
+      #expect(m.progressByFolder["Sources/Review/"]?.viewed == 0)
+      let frame = window.frame
+      let width = m.library.sidebarWidth
+      defer {
+        m.library.sidebarWidth = width
+        window.setFrame(frame, display: true)
+      }
+      m.library.sidebarWidth = 245
+      window.setContentSize(NSSize(width: 940, height: 625))
+      try await checks.capture("changed-since-review", window)
+      m.filter = "author"
+      #expect(visible() == [paths[1]])
+      m.filter = ""
+      m.reviewFilter = .neverReviewed
+      #expect(Set(visible()) == ["New.swift", "Sources/Views/Sidebar.swift", "Tests/Scroll.swift"])
+      try await checks.capture("never-reviewed", window)
+      m.reviewFilter = .changed
+      m.mark()
+      try await checks.waitFor { m.current?.path == paths[1] && m.pending == nil }
+      #expect(visible() == [paths[1]])
+      #expect(m.progressByFolder["Sources/Review/"]?.viewed == 1)
+      try original.write(to: root.appendingPathComponent(paths[1]))
+      m.refresh()
+      try await checks.waitFor { !m.busy && m.pending == nil }
+      #expect(m.reviewFilter == .changed && m.visible.isEmpty && m.viewed)
+      try await checks.capture("changed-since-review-empty", window)
+      try original.write(to: root.appendingPathComponent(paths[0]))
+      await m.checkForChanges()
+      #expect(visible() == [paths[0]])
+      m.resetFileFilters()
+      #expect(!m.hasFileFilters && m.visible.count == m.files.count)
+    }
+  }
+
+  @Test("Review queue and tab filter survive relaunch and stay local to the worktree")
+  func reviewQueuePersistence() async throws {
+    let fixture = try await Task.detached { try Fixtures("worktrees") }.value
+    defer { fixture.remove() }
+    let domain = "local.diffside.review-test." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: domain))
+    defer { defaults.removePersistentDomain(forName: domain) }
+    let repo = fixture.folder.appendingPathComponent("repo")
+    let linked = fixture.folder.appendingPathComponent("linked worktree")
+    let name = "Queue.swift"
+    let file = repo.appendingPathComponent(name)
+    let original = Data("let value = 42\n".utf8)
+    try original.write(to: file)
+    try original.write(to: linked.appendingPathComponent(name))
+    let tabs = ReviewTabs(defaults: defaults)
+    let first = tabs.active
+    first.open(repo.path)
+    let checks = WindowChecks(m: first)
+    try await checks.waitFor { !first.busy && first.pending == nil }
+    let i = try #require(first.files.firstIndex { $0.path == name })
+    first.select(i)
+    try await checks.waitFor { first.pending == nil }
+    first.mark()
+    first.reviewFilter = .changed
+    #expect(first.viewed && first.visible.isEmpty)
+    let session = try JSONEncoder().encode(tabs.session())
+    first.stop()
+    try Data("let value = 43\n".utf8).write(to: file)
+    let relaunched = ReviewTabs(defaults: defaults)
+    defer { relaunched.items.forEach { $0.stop() } }
+    try #require(relaunched.restore(try JSONDecoder().decode(TabSession.self, from: session)))
+    let restored = relaunched.active
+    try await checks.waitFor { !restored.busy && restored.pending == nil }
+    #expect(restored.reviewFilter == .changed && restored.current?.path == name)
+    #expect(restored.visible.map { restored.files[$0].path } == [name])
+    relaunched.newTab(linked.path)
+    let other = relaunched.active
+    try await checks.waitFor { !other.busy && other.pending == nil }
+    #expect(other.reviewed.isEmpty && other.changedSinceReview.isEmpty)
+    other.reviewFilter = .neverReviewed
+    #expect(other.visible.map { other.files[$0].path }.contains(name))
+    relaunched.activate(restored)
+    #expect(restored.reviewFilter == .changed && restored.visible.count == 1)
+  }
+
   @Test("Background Git refresh preserves the active review")
   func refresh() async throws {
     try await WindowChecks(m: Review()).refreshTests()

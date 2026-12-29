@@ -9,6 +9,20 @@ enum Scope: String {
   case all, branch, local
 }
 
+// Build both identities off the main thread, from the same Git comparison.
+private struct FileVersions: Sendable {
+  let keys: [String]
+  let versions: [ReviewVersion]
+  let progress: ReviewProgress
+  let folders: [String: FolderProgress]
+
+  init(_ files: [Change], scope: DiscussionScope, mode: String, ignore: Bool, marks: [ReviewMark]) {
+    (keys, versions) = ReviewVersion.identify(files, scope: scope, mode: mode, ignore: ignore)
+    progress = ReviewProgress(versions, marks: marks, keys: keys)
+    folders = FolderProgress.counts(for: files.lazy.map(\.path), reviewed: progress.reviewed)
+  }
+}
+
 @MainActor
 @Observable
 final class Review: Identifiable {
@@ -40,7 +54,7 @@ final class Review: Identifiable {
       scope: scope, mode: self.scope.rawValue, ignore: ignore, file: file ?? lastFilePath,
       options: prefs, imageMode: imageMode, visited: visited, bookmark: bookmark,
       version: bookmark == nil ? nil : positionKey, dividerPosition: dividerPosition,
-      editorOwner: discussions.owner, customTitle: customTitle)
+      editorOwner: discussions.owner, customTitle: customTitle, reviewFilter: reviewFilter)
   }
   var repo: Repository?
   var diff: Comparison? {
@@ -122,11 +136,11 @@ final class Review: Identifiable {
   var hasSourceFilter: Bool {
     scope != .all && target == "HEAD" && commit.isEmpty && repo?.info.head.isEmpty == false
   }
-  var hasFileFilters: Bool { hasSourceFilter || unseen }
+  var hasFileFilters: Bool { hasSourceFilter || reviewFilter != .all }
 
   func resetFileFilters() {
-    guard hasSourceFilter else { unseen = false; return }
-    switchScope(.all, clearUnseen: true)
+    guard hasSourceFilter else { reviewFilter = .all; return }
+    switchScope(.all, clearReviewFilter: true)
   }
 
   func setCommits(_ enabled: Bool) {
@@ -149,7 +163,13 @@ final class Review: Identifiable {
     }
   }
   var ignore = false
-  var unseen = false { didSet { if unseen != oldValue { rebuildList() } } }
+  var reviewFilter = FileReviewFilter.all {
+    didSet {
+      guard reviewFilter != oldValue else { return }
+      rebuildList()
+      if !busy { tabs?.save() }
+    }
+  }
   private(set) var listRevision = 0
   var rows = [FileRow]() {
     didSet {
@@ -157,7 +177,8 @@ final class Review: Identifiable {
       listRevision += 1
     }
   }
-  var reviewed = Set<Int>()
+  private(set) var reviewed = Set<Int>()
+  private(set) var changedSinceReview = Set<Int>()
   private(set) var progressByFolder = [String: FolderProgress]()
   var columns = NavigationSplitViewVisibility.all
   var finding = false
@@ -195,17 +216,36 @@ final class Review: Identifiable {
       && file.reviewVersion(root: path, ignore: !ignore) == anchor.version
   }
 
-  var viewedKeys: [String] {
-    reviewed.compactMap { keys.indices.contains($0) ? keys[$0] : nil }
+  var viewedVersions: [ReviewVersion] { reviewed.map { versions[$0] } }
+
+  private func apply(_ snapshot: FileVersions, marks: [ReviewMark], opening: Bool = false) {
+    keys = snapshot.keys
+    versions = snapshot.versions
+    // A different tab may have marked a file while Git or the preview was loading.
+    let current = marks == library.value.marks
+    let progress = current
+      ? snapshot.progress : ReviewProgress(versions, marks: library.value.marks, keys: keys)
+    reviewed = progress.reviewed
+    changedSinceReview = progress.changed
+    progressByFolder = current
+      ? snapshot.folders : FolderProgress.counts(for: files.lazy.map(\.path), reviewed: reviewed)
+    if (opening && !reviewed.isEmpty) || !progress.migrations.isEmpty {
+      let count = library.value.marks.count
+      library.value.cleanHistory(
+        now: Date(), revisited: Set(viewedVersions), migrations: progress.migrations)
+      if library.value.marks.count < count { syncMarks() }
+    }
+    rebuildList()
   }
+
   func syncMarks() {
     guard !files.isEmpty else { return }
-    let marks = Set(library.value.seen)
-    let next = Set(keys.indices.filter { marks.contains(keys[$0]) })
-    guard next != reviewed else { return }
-    reviewed = next
-    progressByFolder = FolderProgress.counts(for: files.lazy.map(\.path), reviewed: next)
-    if unseen { rebuildList() }
+    let next = ReviewProgress(versions, marks: library.value.marks, keys: keys)
+    guard next.reviewed != reviewed || next.changed != changedSinceReview else { return }
+    reviewed = next.reviewed
+    changedSinceReview = next.changed
+    progressByFolder = FolderProgress.counts(for: files.lazy.map(\.path), reviewed: reviewed)
+    if reviewFilter != .all { rebuildList() }
   }
   func suspend() {
     rememberPosition()
@@ -227,6 +267,7 @@ final class Review: Identifiable {
   }
 
   @ObservationIgnored private var keys = [String]()
+  @ObservationIgnored private var versions = [ReviewVersion]()
   @ObservationIgnored private var indexByPath = [String: Int]()
   @ObservationIgnored private var generation = 0
   @ObservationIgnored private var positions = [String: ReadingPosition]()
@@ -482,9 +523,13 @@ final class Review: Identifiable {
       let path = current?.path ?? lastFilePath
       let retained = result.files.firstIndex { $0.path == path }
       let unchanged = retained.map { result.files[$0] == current && preview != nil } ?? false
-      let stamps = await Task.detached(priority: .utility) {
-        result.files.map { $0.reviewVersion(root: updated.info.path, ignore: w) }
+      let destination = DiscussionScope(
+        worktree: updated.info.path, branch: updated.info.branch, base: b, target: t, commit: c)
+      let marks = library.value.marks
+      let snapshot = await Task.detached(priority: .utility) {
+        FileVersions(result.files, scope: destination, mode: source, ignore: w, marks: marks)
       }.value
+      let stamps = snapshot.keys
       var prepared: PreparedPreview?
       if !unchanged, let retained {
         let file = result.files[retained]
@@ -514,13 +559,9 @@ final class Review: Identifiable {
       repo = updated
       diff = result
       totals = result.files.reduce((0, 0)) { ($0.0 + $1.added, $0.1 + $1.removed) }
-      keys = stamps
+      apply(snapshot, marks: marks)
       let currentKeys = Set(stamps)
       positions = positions.filter { currentKeys.contains($0.key) }
-      let seen = Set(library.value.seen)
-      reviewed = Set(stamps.indices.filter { seen.contains(stamps[$0]) })
-      progressByFolder = FolderProgress.counts(for: result.files.lazy.map(\.path), reviewed: reviewed)
-      rebuildList()
       if let retained, unchanged {
         selection = retained
         prepareFiles(near: retained, in: result, repo: updated)
@@ -552,10 +593,10 @@ final class Review: Identifiable {
     if id == "HEAD" { return repo?.info.branch ?? "HEAD" }
     return repo?.info.refs.first { $0.ref == id }?.name ?? id
   }
-  private func switchScope(_ value: Scope, clearUnseen: Bool = false) {
+  private func switchScope(_ value: Scope, clearReviewFilter: Bool = false) {
     guard repo != nil else { return }
     discussions.afterSaving { [self] in
-      if clearUnseen { unseen = false }
+      if clearReviewFilter { reviewFilter = .all }
       scope = value
       commit = ""
       if value != .branch { target = "HEAD" }
@@ -584,8 +625,8 @@ final class Review: Identifiable {
 
   func clearFilter() {
     folded.removeAll()
-    if !unseen && filter.isEmpty { rebuildList() }
-    unseen = false
+    if reviewFilter == .all && filter.isEmpty { rebuildList() }
+    reviewFilter = .all
     filter = ""
   }
 
@@ -625,21 +666,24 @@ final class Review: Identifiable {
     patch = Patch("", split: false)
     navigator.reset()
     reviewed = []
+    changedSinceReview = []
     progressByFolder = [:]
     rows = []
-    if !keep { clearFilter() }
-    let savedMarks = Set(library.value.seen)
+    if !keep {
+      clearFilter()
+      reviewFilter = restoring?.reviewFilter ?? .all
+    }
+    let savedMarks = library.value.marks
     Task {
       do {
-        let (result, stamps, counts, marked, progress) = try await Task.detached(
+        let (result, snapshot, counts) = try await Task.detached(
           priority: .userInitiated
         ) {
           let result = try repo.compare(base: b, target: t, mode: m, commit: c, ignore: w)
           let counts = result.files.reduce((0, 0)) { ($0.0 + $1.added, $0.1 + $1.removed) }
-          let stamps = result.files.map { $0.reviewVersion(root: repo.info.path, ignore: w) }
-          let marked = Set(stamps.indices.filter { savedMarks.contains(stamps[$0]) })
-          let progress = FolderProgress.counts(for: result.files.lazy.map(\.path), reviewed: marked)
-          return (result, stamps, counts, marked, progress)
+          let snapshot = FileVersions(
+            result.files, scope: destination, mode: m, ignore: w, marks: savedMarks)
+          return (result, snapshot, counts)
         }.value
         guard ticket == generation else { return }
         await discussions.attach(destination)
@@ -647,18 +691,11 @@ final class Review: Identifiable {
         diff = result
         checkedAt = Date()
         totals = counts
-        keys = stamps
+        apply(snapshot, marks: savedMarks, opening: true)
         if !positions.isEmpty && !files.isEmpty {
           let currentKeys = Set(keys)
           positions = positions.filter { currentKeys.contains($0.key) }
         }
-        reviewed = marked
-        if !marked.isEmpty {
-          library.value.cleanHistory(now: Date(), revisited: Set(marked.map { stamps[$0] }))
-        }
-        progressByFolder = progress
-        if savedMarks != Set(library.value.seen) { syncMarks() }
-        rebuildList()
         busy = false
         let prior = files.firstIndex { $0.path == previous }
         if let prior, let mark = restoring?.bookmark, restoring?.version == keys[prior] {
@@ -666,7 +703,7 @@ final class Review: Identifiable {
         }
         if let request {
           if request.start != result.start || request.end != result.end
-            || (request.anchor != nil && prior.map({ stamps[$0] }) != request.anchor?.version)
+            || (request.anchor != nil && prior.map({ keys[$0] }) != request.anchor?.version)
           {
             alert = String(localized: "После запроса сравнение изменилось. Файл открыт без перехода к указанной строке.")
           } else {
@@ -914,7 +951,8 @@ final class Review: Identifiable {
     preparedArea.removeAll()
     rows = FileRow.build(
       paths: files.map(\.path), tree: prefs.tree, filter: filter, reviewed: reviewed,
-      unseen: unseen, folded: filter.isEmpty ? folded : foldedSearchResults)
+      changed: changedSinceReview, reviewFilter: reviewFilter,
+      folded: filter.isEmpty ? folded : foldedSearchResults)
     if selectedFolder != nil && selectedFolderRow == nil { selectedFolder = nil }
   }
   func mark(advance: Bool = false) {
@@ -926,22 +964,25 @@ final class Review: Identifiable {
       return
     }
     let pos = visible.firstIndex(of: i) ?? 0
-    let key = keys[i]
+    let key = versions[i]
     let wasViewed = viewed
+    var evicted = false
     if viewed && !advance {
       reviewed.remove(i)
       library.value.mark(key, viewed: false)
     } else if !viewed {
       reviewed.insert(i)
-      library.value.mark(key, viewed: true)
+      changedSinceReview.remove(i)
+      evicted = library.value.mark(key, viewed: true)
     }
     if wasViewed != viewed {
       for folder in FolderProgress.parents(of: files[i].path) {
         progressByFolder[folder]?.viewed += viewed ? 1 : -1
       }
     }
-    if unseen { rebuildList() }
-    if unseen && !visible.isEmpty && !visible.contains(i) {
+    if evicted { syncMarks() }
+    if reviewFilter != .all { rebuildList() }
+    if reviewFilter != .all && !visible.isEmpty && !visible.contains(i) {
       select(visible[pos % visible.count])
     } else if advance || (!wasViewed && library.advanceAfterMark) {
       self.advance(1)

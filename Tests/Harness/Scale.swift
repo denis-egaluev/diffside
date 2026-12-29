@@ -162,7 +162,7 @@ func runScale() async {
     try await wait("filtered file") { ready(indices[678]) }
     try move(833)
     m.mark()
-    m.unseen = true
+    m.reviewFilter = .unreviewed
     try expect(m.visible.isEmpty, "hide reviewed filter")
     m.clearFilter()
     try expect(m.visible.count == 1004, "restored list")
@@ -205,9 +205,9 @@ func runScale() async {
       try await show(indices[0])
       try at(2155)
       m.filter = "Source0000"
-      m.unseen = true
+      m.reviewFilter = .unreviewed
       try await changed { m.setLocal(false) }
-      try expect(m.visible == [indices[0]] && m.hasSourceFilter && m.unseen, "combined filters")
+      try expect(m.visible == [indices[0]] && m.hasSourceFilter && m.reviewFilter == .unreviewed, "combined filters")
       try at(2155)
       try await changed { m.resetFileFilters() }
       try expect(!m.hasFileFilters && m.visible == [indices[0]], "reset respects file search")

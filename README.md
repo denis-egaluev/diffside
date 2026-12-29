@@ -66,6 +66,10 @@ Open a repository with **⌘O**. Choose a base and a branch, or review local wor
 
 In the same comparison, saving a local file without changing its contents keeps the **Reviewed** checkmark. After a refresh, an edit clears the checkmark and restoring the reviewed contents brings it back. If Diffside can’t verify a file, for example because it exceeds the size limit, it stays unreviewed.
 
+Choose **Compare → File Filters → [Changed Since Review](docs/images/changed-since-review-en.png)** to see files edited since you marked them **Reviewed**, with or without comments. Opening a file keeps it in the list. Mark it again or restore its last reviewed version to remove it. **Never Reviewed** shows files you haven’t marked yet, including new files.
+
+Diffside remembers the last reviewed version per file, comparison and worktree across restarts. It keeps up to 1,500 marks. Inactive marks expire after 90 days. [Review marks contain no source text.](PRIVACY.md#what-stays-on-this-mac)
+
 ![A split comparison in PaperTrail with a question on lines 5–6 and an agent reply](docs/images/review.png)
 
 <details>

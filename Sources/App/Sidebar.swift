@@ -72,8 +72,24 @@ struct RepoMenu: View {
   }
 }
 
+private extension FileReviewFilter {
+  var title: String {
+    switch self {
+    case .all: String(localized: "Все файлы")
+    case .unreviewed: String(localized: "Просмотренные файлы скрыты")
+    case .changed: String(localized: "Изменились после просмотра")
+    case .neverReviewed: String(localized: "Ещё не просмотрены")
+    }
+  }
+}
+
 struct FileFilters: View {
-  @Bindable var m: Review
+  let m: Review
+
+  private func selected(_ filter: FileReviewFilter) -> Binding<Bool> {
+    Binding(get: { m.reviewFilter == filter }, set: { m.reviewFilter = $0 ? filter : .all })
+  }
+
   private var commitsHint: String {
     if m.repo?.info.head.isEmpty == true { return String(localized: "В репозитории пока нет коммитов") }
     if !m.canToggleCommits {
@@ -93,7 +109,9 @@ struct FileFilters: View {
     Toggle("Локальные изменения", isOn: Binding(get: { m.includesLocal }, set: m.setLocal))
       .disabled(!m.canToggleLocal || m.busy).help(localHint)
     Divider()
-    Toggle("Скрыть просмотренные", isOn: $m.unseen)
+    Toggle("Скрыть просмотренные", isOn: selected(.unreviewed))
+    Toggle(FileReviewFilter.changed.title, isOn: selected(.changed))
+    Toggle(FileReviewFilter.neverReviewed.title, isOn: selected(.neverReviewed))
     Divider()
     Button("Сбросить фильтры", action: m.resetFileFilters)
       .disabled(!m.hasFileFilters || m.busy)
@@ -108,7 +126,7 @@ private struct FilterMenu: View {
     if m.hasSourceFilter {
       filters.append(m.includesCommits ? String(localized: "Только коммиты ветки") : String(localized: "Только локальные изменения"))
     }
-    if m.unseen { filters.append(String(localized: "Просмотренные файлы скрыты")) }
+    if m.reviewFilter != .all { filters.append(m.reviewFilter.title) }
     return filters.isEmpty ? String(localized: "Фильтры файлов") : filters.joined(separator: " · ")
   }
 
@@ -136,6 +154,16 @@ struct Sidebar: View {
   @Bindable var m: Review
   private enum Focus { case filter, files }
   @FocusState private var focus: Focus?
+  private var emptyMessage: String {
+    if !m.filter.isEmpty { return String(localized: "Файлы не найдены") }
+    switch m.reviewFilter {
+    case .changed: return String(localized: "После просмотра файлы не изменились")
+    case .neverReviewed: return String(localized: "Вы уже просматривали все файлы")
+    case .unreviewed: return String(localized: "Все файлы просмотрены и скрыты")
+    case .all: return String(localized: "Файлы не найдены")
+    }
+  }
+
   var body: some View {
     VStack(spacing: 0) {
       VStack(spacing: 0) {
@@ -187,6 +215,17 @@ struct Sidebar: View {
               .secondary)
           }.buttonStyle(.plain).help("Показать дерево папок или список файлов")
         }
+        if m.reviewFilter == .changed || m.reviewFilter == .neverReviewed {
+          HStack {
+            Text(m.reviewFilter.title).font(.callout.weight(.medium))
+            Spacer(minLength: 4)
+            Button { m.reviewFilter = .all } label: {
+              Image(systemName: "xmark.circle.fill")
+            }
+            .buttonStyle(.plain).foregroundStyle(.secondary)
+            .accessibilityLabel("Сбросить фильтр просмотра").help("Сбросить фильтр просмотра")
+          }.padding(.top, 6)
+        }
       }.padding(.horizontal, 12).padding(.bottom, 6)
       Divider()
       FileTable(m: m)
@@ -198,8 +237,7 @@ struct Sidebar: View {
         .overlay {
           if m.rows.isEmpty && !m.files.isEmpty {
             VStack(spacing: 6) {
-              Text(m.filter.isEmpty ? String(localized: "Все файлы просмотрены и скрыты") : String(localized: "Файлы не найдены"))
-                .foregroundStyle(.secondary)
+              Text(emptyMessage).foregroundStyle(.secondary).multilineTextAlignment(.center)
               Button("Сбросить поиск и фильтры") {
                 m.filter = ""
                 m.resetFileFilters()
@@ -219,6 +257,7 @@ struct Sidebar: View {
           Spacer(minLength: 0)
         } else {
           Label("Просмотрено", systemImage: "checkmark.circle").foregroundStyle(.secondary)
+            .fixedSize()
           ProgressView(value: Double(m.reviewed.count), total: Double(max(1, m.files.count)))
             .controlSize(.mini)
         }

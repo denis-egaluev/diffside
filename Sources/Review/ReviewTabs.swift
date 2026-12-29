@@ -1,3 +1,4 @@
+import DiffsideReview
 import DiffsideCore
 import AppKit
 import SwiftUI
@@ -105,6 +106,7 @@ struct SavedTab: Codable {
   var dividerPosition: Double?
   var editorOwner: UUID?
   var customTitle: String?
+  var reviewFilter: FileReviewFilter?
 }
 
 struct TabSession: Codable {
@@ -440,7 +442,8 @@ final class ReviewTabs {
       let now = Date()
       if now.timeIntervalSince(cleanup) >= 86400 {
         if cleanup != .distantPast {
-          library.value.cleanHistory(now: now, revisited: Set(items.flatMap { $0.viewedKeys }))
+          library.value.cleanHistory(now: now, revisited: Set(items.flatMap { $0.viewedVersions }))
+          active.syncMarks()
           save()
         }
         await active.discussions.clean(now: now)

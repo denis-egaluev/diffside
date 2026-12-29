@@ -73,7 +73,7 @@ extension WindowChecks {
     try check(sample.viewed, "background refresh recognizes restored contents")
     try await manualRefresh()
     try check(sample.viewed, "manual refresh agrees on reviewed contents")
-    sample.unseen = true
+    sample.reviewFilter = .unreviewed
     try save(43)
     await sample.checkForChanges()
     try check(
@@ -84,7 +84,7 @@ extension WindowChecks {
     try save(42)
     try await manualRefresh()
     try check(sample.viewed && sample.visible.isEmpty, "reverting restores the mark and filter")
-    sample.unseen = false
+    sample.reviewFilter = .all
     try Data(count: 8_000_001).write(to: file)
     await sample.checkForChanges()
     sample.mark()

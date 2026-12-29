@@ -504,6 +504,11 @@
 "Коммиты ветки" = "Branch Commits";
 "Локальные изменения" = "Local Changes";
 "Скрыть просмотренные" = "Hide Reviewed Files";
+"Изменились после просмотра" = "Changed Since Review";
+"Ещё не просмотрены" = "Never Reviewed";
+"После просмотра файлы не изменились" = "No files have changed since review";
+"Вы уже просматривали все файлы" = "You’ve reviewed every file at least once";
+"Сбросить фильтр просмотра" = "Clear Review Filter";
 "Сбросить фильтры" = "Reset Filters";
 "Только коммиты ветки" = "Branch commits only";
 "Только локальные изменения" = "Local changes only";

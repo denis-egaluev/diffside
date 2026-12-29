@@ -152,11 +152,11 @@ extension WindowChecks {
         table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
         try await waitFor { table.selectedRow == row && m.selectedFolder == nil }
         try check(m.navigator.canvas === view && m.revision == n, "retained preview")
-        m.unseen = true
+        m.reviewFilter = .unreviewed
         try check(
           m.progressByFolder[parent.path]?.viewed == 1
             && m.progressByFolder[parent.path]?.total == count, "unfiltered denominator")
-        m.unseen = false
+        m.reviewFilter = .all
         m.filter = (current.path as NSString).lastPathComponent
         try check(
           m.navigateFolder(expand: false) && !m.visible.contains(index), "fold search result")
@@ -342,7 +342,7 @@ extension WindowChecks {
     try await waitFor { m.revision > n4 && !m.busy }
     try check(m.viewed, "persistent viewed flag")
     try check(m.includesLocal && m.includesCommits && !m.hasFileFilters, "no active filters")
-    m.unseen = true
+    m.reviewFilter = .unreviewed
     try check(m.hasFileFilters && !m.hasSourceFilter, "hide reviewed filter")
     let next = m.visible.first
     if let next { m.select(next) }
@@ -354,7 +354,7 @@ extension WindowChecks {
     m.setLocal(false)
     try await waitFor { m.revision > n5 }
     try check(m.includesCommits && !m.includesLocal && m.diff?.working == false, "commits only")
-    try check(m.unseen && m.filter == query && m.hasSourceFilter, "filters compose with search")
+    try check(m.reviewFilter == .unreviewed && m.filter == query && m.hasSourceFilter, "filters compose with search")
     if let path, m.files.contains(where: { $0.path == path }) {
       try check(m.current?.path == path, "changing source retains matching file")
     }
@@ -373,7 +373,7 @@ extension WindowChecks {
       m.chooseRef(commit, for: .commit)
       try await waitFor { m.revision > n6 }
       try check(m.diff?.end == commit && !m.hasFileFilters, "commit picker")
-      m.unseen = true
+      m.reviewFilter = .unreviewed
       m.resetFileFilters()
       try check(m.commit == commit && !m.hasFileFilters && !m.busy, "reset keeps selected commit")
     }
@@ -415,7 +415,7 @@ extension WindowChecks {
     }
     try check(m.allReviewed, "last mark completes the comparison")
     try await capture("completed", w)
-    m.unseen = true
+    m.reviewFilter = .unreviewed
     try check(m.rows.isEmpty && m.allReviewed, "hidden reviewed files still count")
     m.mark()
     try check(!m.allReviewed && m.visible.count == 1, "removing a mark restores progress")

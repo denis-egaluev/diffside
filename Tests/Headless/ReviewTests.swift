@@ -8,32 +8,87 @@ private func mustFail(_ body: () throws -> Void) throws {
 }
 
 struct ReviewTests {
-  @Test("Migrate history, expire marks and cap recent state")
+  private func version(
+    _ key: String, path: String = "Sample.swift", worktree: String = "/example",
+    branch: String = "topic", base: String = "main", target: String = "HEAD", commit: String = "",
+    mode: String = "all", ignore: Bool = false
+  ) -> ReviewVersion {
+    let scope = DiscussionScope(
+      worktree: worktree, branch: branch, base: base, target: target, commit: commit)
+    return ReviewVersion(scope: scope, mode: mode, ignore: ignore, path: path, key: key)
+  }
+
+  @Test("Migrate exact checkmarks, expire history and cap recent state")
   func history() throws {
     let now = Date()
     let old = now.addingTimeInterval(-Preferences.historyLifetime - 1)
-    var original = Preferences()
-    original.recent = ["/example"]
-    original.bases = ["/example": "main"]
-    original.seen = ["keep"]
-    let encoded = try JSONEncoder().encode(original)
-    var migrated = try JSONDecoder().decode(Preferences.self, from: encoded)
+    let original = """
+      {"recent":["/example"],"bases":{"/example":"main"},"seen":["keep","unstaged"],
+       "split":false,"wrap":true,"tree":true,"size":13,"context":3}
+      """
+    var migrated = try JSONDecoder().decode(Preferences.self, from: Data(original.utf8))
     migrated.cleanHistory(now: now)
-    try #require(
-      migrated.seen == original.seen && migrated.recent == original.recent,
-      "existing history survives update")
-    migrated.mark("expire", viewed: true, now: old)
+    let keep = version("keep")
+    let prior = ReviewProgress(
+      [keep, version("other")], marks: migrated.marks, keys: ["unstaged", "other"])
+    #expect(prior.reviewed == [0] && prior.changed.isEmpty)
+    migrated.cleanHistory(now: now, revisited: [keep], migrations: prior.migrations)
+    #expect(migrated.marks.map(\.value) == [keep])
+    #expect(ReviewProgress([version("edit")], marks: migrated.marks).changed == [0])
+    migrated.mark(version("expire", path: "old"), viewed: true, now: old)
     migrated.visit("/old", now: old)
     migrated.bases["/old"] = "main"
     migrated.cleanHistory(now: now)
-    try #require(
-      migrated.seen == ["keep"] && migrated.recent == ["/example"]
-        && migrated.bases == original.bases,
-      "90 day cleanup")
-    for n in 0..<1502 { migrated.mark("k\(n)", viewed: true) }
-    try #require(migrated.seen.count == 1500 && migrated.seenAt?.count == 1500, "history capped")
-    migrated.mark("k1499", viewed: false)
-    try #require(migrated.seen.count == 1499 && migrated.seenAt?.count == 1499, "synchronized dates")
+    #expect(migrated.marks.map(\.value) == [keep] && migrated.recent == ["/example"])
+    #expect(migrated.bases == ["/example": "main"])
+    for n in 0..<1502 { migrated.mark(version("v", path: "k\(n)"), viewed: true) }
+    #expect(migrated.marks.count == 1500)
+    #expect(migrated.marks.first?.value == version("v", path: "k2"))
+    migrated.mark(version("v", path: "k1499"), viewed: false)
+    #expect(migrated.marks.count == 1499)
+  }
+
+  @Test("The latest review wins after a restart, even if an earlier version returns")
+  func latestReview() throws {
+    var history = Preferences()
+    let first = version("before")
+    let last = version("after")
+    let new = version("unseen", path: "New.swift")
+    history.mark(first, viewed: true)
+    #expect(ReviewProgress([last, new], marks: history.marks).changed == [0])
+    history.mark(last, viewed: true)
+    #expect(history.marks.count == 1)
+    let data = try JSONEncoder().encode(history)
+    let json = String(decoding: data, as: UTF8.self)
+    #expect(!json.contains("after") && !json.contains("Sample.swift"))
+    var restored = try JSONDecoder().decode(Preferences.self, from: data)
+    restored.cleanHistory(now: Date())
+    let reverted = ReviewProgress([new, first], marks: restored.marks)
+    #expect(reverted.changed == [1] && reverted.reviewed.isEmpty)
+    let unchanged = ReviewProgress([last, new], marks: restored.marks)
+    #expect(unchanged.reviewed == [0] && unchanged.changed.isEmpty)
+    restored.mark(last, viewed: false)
+    #expect(restored.marks.isEmpty)
+  }
+
+  @Test("Only the same comparison queues changes, while identical source views share marks")
+  func comparisonIsolation() {
+    var history = Preferences()
+    history.mark(version("first"), viewed: true)
+    let other = [
+      version("edit", worktree: "/linked"), version("edit", branch: "second"),
+      version("edit", base: "develop"), version("edit", target: "feature"),
+      version("edit", commit: "abc"), version("edit", ignore: true),
+      version("edit", mode: "branch"), version("edit", mode: "local"),
+      version("first", worktree: "/linked"), version("first", base: "develop"),
+    ]
+    let unrelated = ReviewProgress(other, marks: history.marks)
+    #expect(unrelated.reviewed.isEmpty && unrelated.changed.isEmpty)
+    let sources = ReviewProgress([version("first", mode: "branch")], marks: history.marks)
+    #expect(sources.reviewed == [0] && sources.changed.isEmpty)
+    history.mark(version("edit", mode: "branch"), viewed: true)
+    let original = ReviewProgress([version("edit")], marks: history.marks)
+    #expect(original.changed == [0] && original.reviewed.isEmpty)
   }
 
   @Test("Agent-created threads, identity and one-time navigation")

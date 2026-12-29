@@ -21,15 +21,17 @@ struct CoreTests {
         try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
       }
     }
-    func keys() throws -> [String] {
+    let scope = DiscussionScope(
+      worktree: root.path, branch: repo.info.branch, base: "", target: "HEAD", commit: "")
+    func keys() throws -> [ReviewVersion] {
       let diff = try repo.compare(base: "", target: "HEAD", mode: "local", commit: "", ignore: false)
-      return try paths.map { path in
-        let file = try #require(diff.files.first { $0.path == path })
-        let key = file.reviewVersion(root: root.path, ignore: false)
+      let files = try paths.map { path in try #require(diff.files.first { $0.path == path }) }
+      let (keys, versions) = ReviewVersion.identify(files, scope: scope, mode: "local", ignore: false)
+      for (file, key) in zip(files, keys) {
         #expect(key != file.reviewVersion(root: root.path, ignore: true))
         #expect(key != file.reviewVersion(root: root.path + "-other", ignore: false))
-        return key
       }
+      return versions
     }
     try write(66, at: time)
     var history = Preferences()
@@ -37,13 +39,68 @@ struct CoreTests {
     let later = time.addingTimeInterval(60)
     try write(66, at: later, atomic: true)
     let saved = try keys()
-    #expect(saved == history.seen)
+    #expect(saved == history.marks.map(\.value))
     try write(67, at: later)
     let changed = try keys()
     #expect(Set(changed).isDisjoint(with: saved))
+    let progress = ReviewProgress(changed, marks: history.marks)
+    #expect(progress.changed == Set(paths.indices))
+    #expect(progress.reviewed.isEmpty)
     try write(66, at: later)
-    #expect(try keys() == history.seen)
+    let restored = try keys()
+    #expect(restored == history.marks.map(\.value))
+    #expect(ReviewProgress(restored, marks: history.marks).changed.isEmpty)
     try fixture.run("verify-git")
+  }
+
+  @Test("Staging identical bytes keeps the mark in either Git object format", arguments: ["sha1", "sha256"])
+  func stagingReviewMarks(format: String) throws {
+    let fixture = try Fixtures()
+    defer { fixture.remove() }
+    let git = try Git(fixture.folder)
+    _ = try git.run(["init", "-q", "--object-format=" + format, "-b", "main"])
+    let path = "Value.swift"
+    let file = fixture.folder.appendingPathComponent(path)
+    try Data("let value = 42\n".utf8).write(to: file)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
+    let repo = try Repository(path: fixture.folder.path)
+    let scope = DiscussionScope(
+      worktree: repo.info.path, branch: "main", base: "HEAD", target: "HEAD", commit: "")
+    func version() throws -> ReviewVersion {
+      let diff = try repo.compare(base: "HEAD", target: "HEAD", mode: "local", commit: "", ignore: false)
+      let result = ReviewVersion.identify(diff.files, scope: scope, mode: "local", ignore: false)
+      return try #require(result.versions.first)
+    }
+    let original = try version()
+    _ = try git.run(["add", "--", path])
+    #expect(try version() == original)
+    try Data("let value = 43\n".utf8).write(to: file)
+    #expect(try version() != original)
+    try Data("let value = 42\n".utf8).write(to: file)
+    #expect(try version() == original)
+  }
+
+  @Test("A deletion and untracked replacement with the same path have independent marks")
+  func replacementReviewMarks() throws {
+    let fixture = try Fixtures("comments")
+    defer { fixture.remove() }
+    let repo = try Repository(path: fixture.folder.appendingPathComponent("comments").path)
+    let path = "Пример файла.swift"
+    _ = try repo.git.run(["rm", "--cached", "--", path])
+    let diff = try repo.compare(base: "", target: "HEAD", mode: "local", commit: "", ignore: false)
+    let scope = DiscussionScope(
+      worktree: repo.info.path, branch: repo.info.branch, base: "", target: "HEAD", commit: "")
+    let files = diff.files.filter { $0.path == path }
+    let versions = ReviewVersion.identify(files, scope: scope, mode: "local", ignore: false).versions
+    let removed = try #require(files.firstIndex { $0.status == "D" })
+    let replacement = try #require(files.firstIndex { $0.untracked })
+    var history = Preferences()
+    history.mark(versions[removed], viewed: true)
+    let first = ReviewProgress(versions, marks: history.marks)
+    #expect(first.reviewed == [removed] && first.changed.isEmpty)
+    history.mark(versions[replacement], viewed: true)
+    let both = ReviewProgress(versions, marks: history.marks)
+    #expect(both.reviewed == [removed, replacement] && both.changed.isEmpty)
   }
 
   @Test("Background checks only reread changed local files in a 1,000-file comparison")
