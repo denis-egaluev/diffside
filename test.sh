@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 options=(-scheme DiffsideHarness -testPlan Diffside)
 case "${1:-unit}" in
-    unit) options=(-scheme DiffsideTests) ;;
+    unit) options=(-scheme Diffside -testPlan Quick) ;;
     windows) options+=(-only-testing:DiffsideWindowTests) ;;
     ui) options+=(-only-testing:DiffsideUITests) ;;
     all) ;;
