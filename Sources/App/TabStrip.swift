@@ -75,6 +75,12 @@ extension Review {
     resume?.customTitle = customTitle
     tabs?.save()
   }
+
+  func copyWorktreePath(to pasteboard: NSPasteboard = .general) {
+    guard !rootPath.isEmpty else { return }
+    pasteboard.clearContents()
+    pasteboard.setString(rootPath, forType: .string)
+  }
 }
 
 struct TabStrip: View {
@@ -191,6 +197,7 @@ struct TabStrip: View {
           Button("Вернуть исходное название") { item.rename("") }
         }
         Divider()
+        Button("Скопировать путь к рабочей папке") { item.copyWorktreePath() }
         Button("Открыть папку в новой вкладке") { tabs.newTab(item.rootPath) }
       }
       Button("Закрыть вкладку") { tabs.close(item) }

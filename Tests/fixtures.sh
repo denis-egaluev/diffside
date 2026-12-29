@@ -19,6 +19,10 @@ case "$1" in
       printf 'one\ntwo\nthree\n' > New.txt
     )
     ;;
+  worktrees)
+    ./Tests/fixtures.sh git "$temp"
+    git -C "$temp/repo" worktree move "$temp/base" "$temp/linked worktree"
+    ;;
   git)
     git init -q -b main "$temp/repo"
     git init -q -b main "$temp/empty"

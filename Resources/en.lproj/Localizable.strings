@@ -534,6 +534,7 @@
 "Закрыть вкладку  ⌘W" = "Close Tab  ⌘W";
 "Переименовать…" = "Rename…";
 "Вернуть исходное название" = "Restore Default Name";
+"Скопировать путь к рабочей папке" = "Copy Worktree Path";
 "Открыть папку в новой вкладке" = "Open Folder in New Tab";
 "Рабочие папки и недавние проекты" = "Worktrees and Recent Projects";
 

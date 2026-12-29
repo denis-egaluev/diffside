@@ -37,6 +37,40 @@ struct WindowTests {
     }
   }
 
+  @Test("Copy the worktree path of the clicked tab without selecting it")
+  func copyWorktreePath() async throws {
+    let fixture = try await Task.detached { try Fixtures("worktrees") }.value
+    defer { fixture.remove() }
+    let main = fixture.folder.appendingPathComponent("repo").path
+    let linked = fixture.folder.appendingPathComponent("linked worktree").path
+    let pasteboard = NSPasteboard(name: .init("Diffside-" + UUID().uuidString))
+    defer { pasteboard.releaseGlobally() }
+
+    let tabs = ReviewTabs(defaults: nil)
+    defer { tabs.items.forEach { $0.stop() } }
+    let first = tabs.active
+    first.open(main)
+    try await WindowChecks(m: first).waitFor { !first.busy && first.current != nil }
+    try #require(first.repo?.info.path == main)
+
+    tabs.newTab(linked)
+    let second = tabs.active
+    try #require(first !== second)
+    try await WindowChecks(m: second).waitFor { !second.busy && second.repo != nil }
+    try #require(second.repo?.info.path == linked)
+
+    first.copyWorktreePath(to: pasteboard)
+    #expect(pasteboard.string(forType: .string) == main)
+    #expect(tabs.active === second)
+    second.copyWorktreePath(to: pasteboard)
+    #expect(pasteboard.string(forType: .string) == linked)
+
+    tabs.newTab()
+    try #require(tabs.active.isBlank)
+    tabs.active.copyWorktreePath(to: pasteboard)
+    #expect(pasteboard.string(forType: .string) == linked)
+  }
+
   @Test("Background Git refresh preserves the active review")
   func refresh() async throws {
     try await WindowChecks(m: Review()).refreshTests()
