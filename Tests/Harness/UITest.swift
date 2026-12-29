@@ -136,6 +136,16 @@ struct WindowChecks {
       return unchanged >= 3
     }
     let frame = lastFrame
+    if #available(macOS 27, *) {
+      // An interactive toolbar background adds a second press animation to the entire picker.
+      var parent = control.superview
+      while let view = parent {
+        if let glass = view as? NSGlassEffectView {
+          try check(!glass.effectIsInteractive, "only the clicked segment responds to a press")
+        }
+        parent = view.superview
+      }
+    }
     let original = control.selectedSegment
     let modes = PictureMode.allCases
     func current() -> Int {

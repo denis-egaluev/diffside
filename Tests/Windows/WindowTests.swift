@@ -20,6 +20,47 @@ struct WindowTests {
     }
   }
 
+  @Test("The review toolbar separates modes, actions and discussions")
+  func toolbarGroups() async throws {
+    try await withReview { checks, window in
+      let model = checks.m
+      let toolbar = try #require(window.toolbar)
+      let frame = window.frame
+      defer { window.setFrame(frame, display: true) }
+      window.setContentSize(NSSize(width: 940, height: 650))
+      for (name, oneSided, showReview) in [
+        ("text", false, false), ("added", true, true), ("restored", false, true),
+      ] {
+        let index = try #require(model.files.firstIndex { $0.oneSided == oneSided })
+        model.select(index)
+        try await checks.waitFor { model.selection == index && model.pending == nil }
+        model.discussions.visible = showReview
+        let pixels = try await checks.snap(name, window)
+        let png = try #require(pixels.representation(using: .png, properties: [:]))
+        Attachment.record(Array(png), named: "toolbar-\(name).png")
+        try checkToolbar(toolbar, hasPicker: !oneSided)
+      }
+    }
+  }
+
+  private func checkToolbar(_ toolbar: NSToolbar, hasPicker: Bool) throws {
+    let items = try #require(toolbar.visibleItems)
+    #expect(items.last?.toolTip == String(localized: "Ревью  ⌥⌘R"))
+    if #available(macOS 26, *) {
+      let frames = items.compactMap(\.view).map { $0.convert($0.bounds, to: nil) }
+      let actions = Array(frames.suffix(4))
+      try #require(actions.count == 4)
+      let buttonGap = actions[1].minX - actions[0].maxX
+      #expect(actions[3].minX - actions[2].maxX > buttonGap)
+      if hasPicker {
+        let picker = try #require(frames.dropLast(4).last)
+        #expect(actions[0].minX - picker.maxX > buttonGap)
+      } else {
+        #expect(toolbar.items.count { $0.itemIdentifier == .space } == 1)
+      }
+    }
+  }
+
   @Test("Line selection, private drafts, MCP replies and resolution")
   func discussions() async throws {
     try await withReview { checks, window in
@@ -233,6 +274,7 @@ struct WindowTests {
         #expect(model.picture.difference?.changed == (reduced ? 0 : 1))
         model.picture.actualSize = true
         let pixels = try await checks.snap("labels-\(name)", window)
+        try checkToolbar(#require(window.toolbar), hasPicker: true)
         let png = try #require(pixels.representation(using: .png, properties: [:]))
         let language = try #require(Bundle.main.preferredLocalizations.first)
         Attachment.record(Array(png), named: "labels-\(language)-\(name).png")
