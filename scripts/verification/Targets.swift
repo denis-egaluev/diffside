@@ -9,7 +9,6 @@ private let server = "diffside-mcp"
 private let testServer = "diffside-test-mcp"
 private let quick = "DiffsideTests"
 private let windows = "DiffsideWindowTests"
-private let ui = "DiffsideUITests"
 private let package = "Packages/DiffsideCore"
 private let projectFile = "Diffside.xcodeproj/project.xcproj"
 
@@ -18,11 +17,11 @@ private let folders = [
   "Sources": [app, harness], "MCP": [server, testServer],
   "Shared": [app, harness, server, testServer, quick],
   "Tests/Harness": [harness], "Tests/Headless": [quick],
-  "Tests/Windows": [windows], "Tests/Automation": [ui],
+  "Tests/Windows": [windows],
   "\(package)/Tests/DiffsideReviewTests": [quick],
 ]
 private let individual = [
-  "Tests/Fixtures.swift": [quick, windows, ui], "Tests/ReviewClient.swift": [harness, quick],
+  "Tests/Fixtures.swift": [quick, windows], "Tests/ReviewClient.swift": [harness, quick],
   "Tests/ImageFixture.swift": [], "Tests/AppcastProbe.swift": [], "Icon.swift": [],
 ]
 
@@ -80,7 +79,7 @@ private struct Project {
       throw Problem("Expected files and targets in \(projectFile).")
     }
     let names = targets.compactMap { $0["name"] as? String }
-    for target in [app, harness, server, testServer, quick, windows, ui] {
+    for target in [app, harness, server, testServer, quick, windows] {
       guard names.filter({ $0 == target }).count == 1 else {
         throw Problem("Expected one \(target) target in \(projectFile).")
       }

@@ -30,8 +30,13 @@ except runner.Blocked as error:
 """
 
 
-def results(bundle="DiffsideTests"):
-    ids = [
+def results(bundle, ids):
+    cases = [{"nodeType": "Test Case", "result": "Passed", "nodeIdentifier": i} for i in ids]
+    return {"testNodes": [{"nodeType": "Unit test bundle", "name": bundle, "children": cases}]}
+
+
+def quick_results():
+    return results("DiffsideTests", [
         "AppearanceTests/theme()", "ClientProcessTests/run()", "CoreTests/core()",
         "IntegrationTests/configure()", "IntegrationTests/claude()", "IntegrationTests/codex()",
         "ReviewTests/discussionLifecycle()", "ReviewTests/agentReview()", "OnboardingTests/welcome()",
@@ -39,9 +44,7 @@ def results(bundle="DiffsideTests"):
         "translations(table:)", "ImageTests/imageLabels()", "CoreTests/localReviewMarks()",
         "CoreTests/incrementalReviewMarks()", "CoreTests/unverifiableLocalChanges()", "competingReplies()",
         "toolCatalog()", "reviewPages()", "subscriptions()", "pendingWindow()",
-    ]
-    cases = [{"nodeType": "Test Case", "result": "Passed", "nodeIdentifier": i} for i in ids]
-    return {"testNodes": [{"nodeType": "Unit test bundle", "name": bundle, "children": cases}]}
+    ])
 
 
 class Evidence(unittest.TestCase):
@@ -72,7 +75,7 @@ class Evidence(unittest.TestCase):
                 screenshots(root, "ru")
 
     def test_require_the_suite_and_results(self):
-        tree = results()
+        tree = quick_results()
         self.assertEqual(inspect_tests("quick", tree)["status"], "passed")
         self.assertEqual(inspect_tests("windows", tree)["status"], "failed")
         cases = tree["testNodes"][0]["children"]
@@ -85,6 +88,19 @@ class Evidence(unittest.TestCase):
         self.assertIn("AppearanceTests", inspect_tests("quick", tree)["missingSuites"])
         cases.clear()
         self.assertEqual(inspect_tests("quick", tree)["status"], "failed")
+
+    def test_require_each_control_scenario_in_the_full_window_run(self):
+        controls = {"WindowTests/tourControls()", "WindowTests/tabControls()", "WindowTests/draftAcrossTabs()"}
+        preview = {"WindowTests/previewEvidence()"}
+        cases = controls | preview | {"WindowTests/editor()", "DraftNavigationTests/superseded()"}
+        bundle = "DiffsideWindowTests"
+        self.assertEqual(inspect_tests("previews-ru", results(bundle, preview))["status"], "passed")
+        self.assertEqual(inspect_tests("windows", results(bundle, cases))["status"], "passed")
+        for missing in controls:
+            with self.subTest(missing=missing):
+                check = inspect_tests("windows", results(bundle, cases - {missing}))
+                self.assertEqual(check["status"], "failed")
+                self.assertEqual(check["missingTests"], [missing])
 
 
 class Execution(unittest.TestCase):
@@ -120,7 +136,7 @@ class Execution(unittest.TestCase):
         self.script("scripts/verify", 'echo "$1" >> .build/events')
         self.script("build.sh", 'echo "build ${1:-release}" >> .build/events')
         self.script("test.sh", 'mkdir "$DIFFSIDE_RESULT_BUNDLE"\ncp bin/mock "$DIFFSIDE_RESULT_BUNDLE/tests.json"')
-        self.write("bin/mock", json.dumps(results()))
+        self.write("bin/mock", json.dumps(quick_results()))
         self.write(".gitignore", ".build/\nfake-desktop.lock\n")
         self.write("README.md", "old\n")
         self.git("init", "-q", "-b", "main")
@@ -202,13 +218,13 @@ class Execution(unittest.TestCase):
         rows = {r["id"]: r for r in report["checks"]}
         self.assertEqual(rows["quick"]["passedTests"], 22)
         self.assertEqual(rows["windows"]["detail"], "Desktop busy")
-        self.assertEqual(rows["ui"]["status"], "blocked")
+        self.assertEqual(rows["previews-ru"]["status"], "blocked")
         self.assertEqual(rows["scale"]["status"], "blocked")
         self.assertEqual(rows["visual"]["status"], "blocked")
         self.assertEqual(rows["release"]["status"], "passed")
 
     def test_missing_client_blocks_mcp_coverage(self):
-        tree = results()
+        tree = quick_results()
         tree["testNodes"][0]["children"][4]["result"] = "Skipped"
         self.write("bin/mock", json.dumps(tree))
         self.git("add", ".")
@@ -284,7 +300,7 @@ class Execution(unittest.TestCase):
         rows = {r["id"]: r["status"] for r in report["checks"]}
         self.assertEqual(rows["quick"], "passed")
         self.assertEqual(rows["windows"], "blocked")
-        self.assertEqual(rows["ui"], "blocked")
+        self.assertEqual(rows["previews-ru"], "blocked")
         self.assertNotIn("visual", rows)
         self.assertFalse((self.root / "fake-desktop.lock").exists())
 

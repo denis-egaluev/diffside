@@ -33,7 +33,6 @@
         { "path": "<PRODUCTS>/diffside-test-mcp", "id": "8607E0D3DCF20D92F6A9986F", "index": false, "target-membership": [ { "build-phase": "DiffsideHarness/copy/Embed MCP server", "code-sign-on-copy": true } ] },
         { "path": "<PRODUCTS>/DiffsideTests.xctest", "id": "D1C4E9931E94FEFE6D257CD4", "type": "wrapper.cfbundle", "index": false },
         { "path": "<PRODUCTS>/DiffsideWindowTests.xctest", "id": "E5CBC30789EA2FE6F344FBFA", "type": "wrapper.cfbundle", "index": false },
-        { "path": "<PRODUCTS>/DiffsideUITests.xctest", "id": "7A53192EED520B1DCAE438E1", "type": "wrapper.cfbundle", "index": false },
       ],
     }, {
       "kind": "group",
@@ -52,7 +51,6 @@
                 "diffside-test-mcp/frameworks",
                 "DiffsideTests/frameworks",
                 "DiffsideWindowTests/frameworks",
-                "DiffsideUITests/frameworks",
               ],
             },
           ],
@@ -90,7 +88,6 @@
       "path": "Tests",
       "children": [
         { "kind": "folder", "path": "Harness", "target-membership": [ "DiffsideHarness" ] },
-        { "kind": "folder", "path": "Automation", "target-membership": [ "DiffsideUITests" ] },
         { "kind": "folder", "path": "Windows", "target-membership": [ "DiffsideWindowTests" ] },
         { "kind": "folder", "path": "Headless", "target-membership": [ "DiffsideTests" ] },
         {
@@ -99,7 +96,6 @@
           "target-membership": [
             "DiffsideTests/compile-sources",
             "DiffsideWindowTests/compile-sources",
-            "DiffsideUITests/compile-sources",
           ],
         },
         { "path": "ImageFixture.swift", "index": true },
@@ -290,6 +286,7 @@
         },
       ],
       "build-settings": {
+        "DIFFSIDE_DRIVER": "WINDOW_TESTS",
         "DIFFSIDE_URL_SCHEME": "diffside-test",
         "GENERATE_INFOPLIST_FILE": "NO",
         "INFOPLIST_FILE": "Info.plist",
@@ -391,33 +388,6 @@
         "PRODUCT_NAME": "$(TARGET_NAME)",
         "SKIP_INSTALL": "YES",
         "TEST_HOST": "$(BUILT_PRODUCTS_DIR)/DiffsideHarness.app/Contents/MacOS/DiffsideHarness",
-      },
-    }, {
-      "name": "DiffsideUITests",
-      "id": "0AAEEDB9C748964A9B23257D",
-      "product": "Products/DiffsideUITests.xctest",
-      "product-type": "bundle.ui-testing",
-      "legacy-provisioning-style": "manual",
-      "test-host-target": "DiffsideHarness",
-      "dependencies": [
-        "DiffsideHarness",
-      ],
-      "build-phases": [
-        "compile-sources",
-        "frameworks",
-        "resources",
-      ],
-      "build-settings": {
-        "GENERATE_INFOPLIST_FILE": "YES",
-        "LD_RUNPATH_SEARCH_PATHS": [
-          "$(inherited)",
-          "@executable_path/../Frameworks",
-          "@loader_path/../Frameworks",
-        ],
-        "PRODUCT_BUNDLE_IDENTIFIER": "local.diffside.diffsideuitests",
-        "PRODUCT_NAME": "$(TARGET_NAME)",
-        "SKIP_INSTALL": "YES",
-        "TEST_TARGET_NAME": "DiffsideHarness",
       },
     },
   ],

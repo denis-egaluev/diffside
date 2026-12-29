@@ -8,8 +8,63 @@ import Testing
 struct WindowTests {
   @Test("Welcome, tour playback, keyboard controls and replay")
   func welcome() async throws {
-    try await withReview(welcome: true) { checks, _ in
+    try await withReview(.welcomeWithRepository) { checks, _ in
       try await checks.onboarding()
+    }
+  }
+
+  @Test("Navigate the welcome tour with its buttons and the left arrow")
+  func tourControls() async throws {
+    try await withReview(.firstLaunch) { checks, window in
+      let controls = WindowControls(checks: checks, window: window)
+      try await controls.checkWelcomeButtons()
+      try await controls.click("welcome.tour")
+      try await controls.waitFor("tour.title.compare")
+      try await controls.click("tour.next")
+      try await controls.waitFor("tour.title.progress", replacing: "tour.title.compare")
+      try await controls.key("\u{f702}", code: 123)
+      try await controls.waitFor("tour.title.compare", replacing: "tour.title.progress")
+    }
+  }
+
+  @Test("Dismiss the welcome screen and open and close a tab without closing the window")
+  func tabControls() async throws {
+    try await withReview(.firstLaunch) { checks, window in
+      let controls = WindowControls(checks: checks, window: window)
+      try await controls.skipWelcome()
+      try await controls.click("toolbar.newTab")
+      try await controls.waitFor("tabs.add", replacing: "toolbar.newTab")
+      try await controls.closeSelectedTab()
+      try await controls.waitFor("toolbar.newTab", replacing: "tabs.add")
+      #expect(window.isVisible && ReviewTabs.shared.active === checks.m)
+    }
+  }
+
+  @Test("A private file comment survives opening another tab")
+  func draftAcrossTabs() async throws {
+    try await withReview(.welcomeWithRepository) { checks, window in
+      let controls = WindowControls(checks: checks, window: window)
+      try await controls.skipWelcome()
+      try await checks.waitFor { checks.m.current != nil && checks.m.pending == nil }
+      let file = try #require(checks.m.current?.path)
+      try await controls.click("file.next")
+      try await checks.waitFor { checks.m.current?.path != file && checks.m.pending == nil }
+      let selected = try #require(checks.m.current?.path)
+      try await controls.click("file.comment")
+      try await controls.focusEditor()
+      try await controls.key("7", code: 26)
+      try await checks.waitFor { controls.editor?.string == "7" && checks.m.discussions.text == "7" }
+
+      try await controls.click("toolbar.newTab")
+      try await controls.waitFor("tabs.add")
+      try await checks.waitFor { controls.editor == nil }
+      try await controls.closeSelectedTab()
+      try await controls.waitFor("toolbar.newTab", replacing: "tabs.add")
+      try await checks.waitFor { controls.editor?.string == "7" }
+      #expect(ReviewTabs.shared.active === checks.m && checks.m.current?.path == selected)
+      try await controls.focusEditor()
+      try await controls.key("\u{7f}", code: 51)
+      try await checks.waitFor { controls.editor?.string == "" && checks.m.discussions.text.isEmpty }
     }
   }
 
@@ -293,7 +348,7 @@ struct WindowTests {
 
   @Test("Narrow comparison labels at original and reduced resolution")
   func previewEvidence() async throws {
-    try await withReview(previews: true) { checks, window in
+    try await withReview(.previews) { checks, window in
       let model = checks.m
       let size = window.frame
       defer { window.setFrame(size, display: true) }
@@ -325,12 +380,17 @@ struct WindowTests {
     }
   }
 
+  private enum Start {
+    case firstLaunch, welcomeWithRepository, workspace, previews
+  }
+
   private func withReview(
-    welcome: Bool = false, previews: Bool = false,
+    _ start: Start = .workspace,
     _ body: (WindowChecks, NSWindow) async throws -> Void
   ) async throws {
-    let fixture = try await Task.detached {
-      guard previews else { return try Fixtures("windows") }
+    let fixture = try await Task.detached { () throws -> Fixtures? in
+      guard start != .firstLaunch else { return nil }
+      guard start == .previews else { return try Fixtures("windows") }
       let sample = try Fixtures()
       do {
         for width in [640, 4096] {
@@ -346,7 +406,7 @@ struct WindowTests {
         throw error
       }
     }.value
-    defer { fixture.remove() }
+    defer { fixture?.remove() }
     let window = try #require(NSApp.windows.first { $0.identifier?.rawValue == "diffside" })
     window.collectionBehavior.insert(.moveToActiveSpace)
     window.makeKeyAndOrderFront(nil)
@@ -357,11 +417,11 @@ struct WindowTests {
       tabs.items.forEach { $0.stop() }
       ThemeMonitor.shared.choices = style
     }
-    tabs.resetForChecks(welcome: welcome)
+    tabs.resetForChecks(welcome: start == .firstLaunch || start == .welcomeWithRepository)
     let checks = WindowChecks(m: tabs.active)
-    checks.m.open(fixture.folder.appendingPathComponent("work").path)
+    if let fixture { checks.m.open(fixture.folder.appendingPathComponent("work").path) }
     do {
-      if !welcome && !previews { _ = try await checks.workspace() }
+      if start == .workspace { _ = try await checks.workspace() }
       try await body(checks, window)
     } catch {
       if let pixels = try? await checks.snap("failure", window, delay: 0),

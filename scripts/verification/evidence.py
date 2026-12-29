@@ -12,7 +12,6 @@ SUITES = {
     }),
     "windows": ("DiffsideWindowTests", {"DraftNavigationTests", "WindowTests"}),
     "previews-ru": ("DiffsideWindowTests", {"WindowTests"}),
-    "ui": ("DiffsideUITests", {"AutomationTests"}),
 }
 CLIENTS = {"codex": "IntegrationTests/codex()", "claude": "IntegrationTests/claude()"}
 PROTOCOL = {"toolCatalog()", "reviewPages()", "subscriptions()", "pendingWindow()", "competingReplies()",
@@ -20,9 +19,9 @@ PROTOCOL = {"toolCatalog()", "reviewPages()", "subscriptions()", "pendingWindow(
 REQUIRED = {
     "quick": {"translations(table:)", "ImageTests/imageLabels()", "CoreTests/localReviewMarks()",
               "CoreTests/incrementalReviewMarks()", "CoreTests/unverifiableLocalChanges()"},
-    "windows": {"WindowTests/previewEvidence()", "WindowTests/editor()"},
+    "windows": {"WindowTests/previewEvidence()", "WindowTests/editor()", "WindowTests/tourControls()",
+                "WindowTests/tabControls()", "WindowTests/draftAcrossTabs()"},
     "previews-ru": {"WindowTests/previewEvidence()"},
-    "ui": {"AutomationTests/onboarding()", "AutomationTests/draftAcrossTabs()"},
 }
 
 

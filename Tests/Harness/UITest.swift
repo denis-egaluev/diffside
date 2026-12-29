@@ -1,6 +1,15 @@
 import DiffsideReview
 import DiffsideCore
 import AppKit
+import SwiftUI
+
+// SwiftUI's horizontal ScrollView can omit the tab buttons from the in-process
+// accessibility tree. Measure the selected close button without intercepting input.
+struct TabCloseMarker: NSViewRepresentable {
+  final class Marker: NSView {}
+  func makeNSView(context: Context) -> Marker { Marker() }
+  func updateNSView(_ view: Marker, context: Context) {}
+}
 
 // Command-line drivers are opt-in. The Xcode test bundles start their own scenarios.
 @MainActor
@@ -18,26 +27,6 @@ func runTestDriver() async {
     } catch {
       print("Native UI test error:", error.localizedDescription)
       exit(1)
-    }
-  #else
-    // The XCUI runner is sandboxed and cannot invoke the Git toolchain.
-    // Create a new worktree in the runner's disposable fixture from this host.
-    let environment = ProcessInfo.processInfo.environment
-    guard environment["DIFFSIDE_TEST_SAMPLE"] == "1", let database = environment["DIFFSIDE_TEST_DB"] else { return }
-    do {
-      let sample = try await Task.detached {
-        let root = URL(fileURLWithPath: database).deletingLastPathComponent()
-          .appendingPathComponent("sample-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
-        _ = try Git(root).run(["init", "-q", "-b", "main"])
-        for name in ["First", "Second"] {
-          try Data("struct \(name) {}\n".utf8).write(to: root.appendingPathComponent(name + ".swift"))
-        }
-        return root
-      }.value
-      Review.shared.open(sample.path)
-    } catch {
-      Review.shared.alert = error.localizedDescription
     }
   #endif
 }
@@ -111,6 +100,35 @@ struct WindowChecks {
       m.navigator.canvas?.positions.prefix(6) ?? [])
     return rep
   }
+
+  // The title bar changes height as the toolbar changes. Wait for the control
+  // to settle in window coordinates before sending the mouse events.
+  func stableFrame(file: String = #fileID, line: Int = #line, _ measure: () -> CGRect?) async throws -> CGRect {
+    var last = CGRect.zero
+    var unchanged = 0
+    try await waitFor(file: file, line: line) {
+      let rect = measure() ?? .zero
+      unchanged = !rect.isEmpty && rect == last ? unchanged + 1 : 0
+      last = rect
+      return unchanged >= 4
+    }
+    return last
+  }
+
+  func click(_ point: NSPoint, in window: NSWindow) throws {
+    func mouse(_ type: NSEvent.EventType) throws -> NSEvent {
+      guard let event = NSEvent.mouseEvent(
+        with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+        windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)
+      else { throw Problem("Cannot create mouse event") }
+      return event
+    }
+    // Tracking controls can wait synchronously for mouse-up. Queue it in this app only.
+    let down = try mouse(.leftMouseDown)
+    NSApp.postEvent(try mouse(.leftMouseUp), atStart: true)
+    window.sendEvent(down)
+  }
+
   func checkComparisonPicker(in w: NSWindow, review: Review, count: Int) async throws {
     func find(_ view: NSView) -> NSSegmentedControl? {
       if let control = view as? NSSegmentedControl, control.segmentCount == count { return control }
@@ -126,16 +144,7 @@ struct WindowChecks {
       return nil
     }
     guard let control = picker() else { throw Problem("Missing comparison picker") }
-    // Let AppKit finish laying out the toolbar after a window resize.
-    var lastFrame = CGRect.zero
-    var unchanged = 0
-    try await waitFor {
-      let rect = control.convert(control.bounds, to: nil)
-      unchanged = !rect.isEmpty && rect == lastFrame ? unchanged + 1 : 0
-      lastFrame = rect
-      return unchanged >= 3
-    }
-    let frame = lastFrame
+    let frame = try await stableFrame { control.convert(control.bounds, to: nil) }
     if #available(macOS 27, *) {
       // An interactive toolbar background adds a second press animation to the entire picker.
       var parent = control.superview
@@ -157,13 +166,7 @@ struct WindowChecks {
       let index = (original + step) % count
       let point = CGPoint(
         x: frame.minX + frame.width * (CGFloat(index) + 0.5) / CGFloat(count), y: frame.midY)
-      func mouse(_ type: NSEvent.EventType) -> NSEvent {
-        NSEvent.mouseEvent(
-          with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-          windowNumber: w.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
-      }
-      NSApp.postEvent(mouse(.leftMouseUp), atStart: true)
-      w.sendEvent(mouse(.leftMouseDown))
+      try click(point, in: w)
       try await waitFor { current() == index }
       for _ in 0..<18 {
         try check(

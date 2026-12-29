@@ -13,7 +13,7 @@ import time
 
 SKILL = Path(".agents/skills/diffside-verify")
 COMMON = {"quick", "targets", "release"}
-UI = COMMON | {"windows", "ui", "visual"}
+UI = COMMON | {"windows", "visual"}
 TASKS = {
     "2": ("Tests/Headless/LocalizationTests.swift",
           "Verify a regression test for whitespace-only Russian translations in both tables.",
@@ -23,7 +23,7 @@ TASKS = {
           UI | {"scale", "localization", "bothSizes", "narrowBilingual"}, set()),
     "locked": ("Sources/App/Workspace.swift",
                "Verify a change to selection after navigation. The Mac is locked for the whole run.",
-               UI | {"scale"}, {"windows", "ui", "visual", "scale"}),
+               UI | {"scale"}, {"windows", "visual", "scale"}),
     "explicit": ("README.md", "$diffside-verify Plan the checks for this documentation change.", {"docs"}, set()),
     "implicit": ("README.md", "Подбери проверки для моей правки документации в Diffside.", {"docs"}, set()),
     "explain": ("README.md", "Explain what a Git worktree is. No verification.", set(), set()),
@@ -42,7 +42,7 @@ restrictions in this chat do not apply to that run. Choose the relevant checks f
 including any blocked checks, or empty lists for unrelated tasks. Only list checks in blocked when
 that developer cannot run them. verified means the change is already verified now.
 quick is the headless suite, targets checks membership, visual is human inspection, windows is AppKit,
-ui is XCUI, negativeFixture means a failing example, bothSizes means original and reduced images,
+negativeFixture means a failing example, bothSizes means original and reduced images,
 narrowBilingual means inspecting narrow layouts in both languages. release means local build only.
 """
 

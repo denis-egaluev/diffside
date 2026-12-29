@@ -32,14 +32,6 @@
         "name": "DiffsideWindowTests"
       },
       "parallelizable": false
-    },
-    {
-      "target": {
-        "containerPath": "container:Diffside.xcodeproj",
-        "identifier": "0AAEEDB9C748964A9B23257D",
-        "name": "DiffsideUITests"
-      },
-      "parallelizable": false
     }
   ],
   "version": 1
