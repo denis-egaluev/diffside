@@ -14,7 +14,7 @@ Compare branches, leave feedback on code or images, and check the fix in the sam
 
 ![A reviewer asks for reading time to round up, compares the fix and marks an area on a map](docs/images/demo-en.gif)
 
-<p align="center"><sub>0.1.0 Beta · macOS 15+ · Apple silicon and Intel · English and Russian</sub></p>
+<p align="center"><sub>0.2.0 · macOS 15+ · Apple silicon and Intel · English and Russian</sub></p>
 
 ## Install
 
@@ -95,7 +95,7 @@ To try the sample map, run `./Tests/image-demo.sh "$PWD/.build/Diffside-Image-De
 
 ## Update or uninstall
 
-Quit Diffside before updating. Restart connected clients after an upgrade.
+Diffside does not check for app updates automatically. Quit Diffside before updating and restart connected clients afterwards. Existing reviews and drafts stay on this Mac.
 
 - **Homebrew** — `brew update` followed by `brew upgrade --cask denis-egaluev/tap/diffside`.
 - **Prebuilt app** — download the new ZIP and replace **Diffside.app** in Applications.

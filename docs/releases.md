@@ -33,7 +33,7 @@ Homebrew builds Diffside and its MCP server from a versioned source ZIP on the u
 
 For version `1.2.3` the last command creates `.build/source-1.2.3/` containing `Diffside-1.2.3-source.zip`, its SHA-256 file and `diffside.rb`. The command creates no tag, release or tap commit and refuses to replace an existing output directory. Review the file list and verify the checksum before distributing anything. Keep these three files together. The ZIP uses the commit timestamp in UTC. Always ship the exact archive paired with the generated cask, since other Git versions or a new commit may change its checksum.
 
-For **0.1.0 Beta**, the bundle version is `0.1.0` and the channel is `Beta`. The tag is `v0.1.0-beta`. Check that the release asset is `Diffside-0.1.0-beta-source.zip`, set the release as a pre-release and verify that `diffside --version` prints `0.1.0 Beta`. The stable version will use `v0.1.0` with no suffix.
+For **0.1.0 Beta**, the bundle version is `0.1.0` and the channel is `Beta`. The tag is `v0.1.0-beta`. Check that the release asset is `Diffside-0.1.0-beta-source.zip`, set the release as a pre-release and verify that `diffside --version` prints `0.1.0 Beta`. The first stable release uses `v0.2.0` with no suffix. Its bundle version is `0.2.0`, build 42, without a channel key.
 
 ### Publish a version
 
