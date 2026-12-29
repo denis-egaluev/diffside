@@ -44,6 +44,8 @@ struct WindowGuard: NSViewRepresentable {
       let center = NotificationCenter.default
       center.removeObserver(self)
       guard let window else { return }
+      // The window's hosting group is separate from the SwiftUI content.
+      window.contentView?.setAccessibilityLabel("Diffside")
       center.addObserver(
         self, selector: #selector(leaving), name: NSWindow.didResignKeyNotification, object: window)
       center.addObserver(

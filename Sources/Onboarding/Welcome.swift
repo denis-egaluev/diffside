@@ -45,7 +45,7 @@ struct Welcome: View {
     .onChange(of: m.tourPage) { _, page in if page != nil { finished = true } }
     .allowsHitTesting(!leaving)
     .ignoresSafeArea()
-    .accessibilityHidden(leaving)
+    .accessibilityHidden(true, isEnabled: leaving)
     .toolbarBackgroundVisibility(leaving ? .visible : .hidden, for: .windowToolbar)
     .toolbar {
       if !leaving {
