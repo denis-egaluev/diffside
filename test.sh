@@ -12,9 +12,8 @@ case "${1:-unit}" in
             -destination "$destination" -derivedDataPath "$PWD/.build/Xcode"
         exec python3 -I -B Tests/verification-window.py "$1" "$destination"
         ;;
-    ui) options+=(-only-testing:DiffsideUITests) ;;
     all) ;;
-    *) echo "Usage: $0 [unit|ci|windows|windows-en|previews-ru|ui|all]" >&2; exit 2 ;;
+    *) echo "Usage: $0 [unit|ci|windows|windows-en|previews-ru|all]" >&2; exit 2 ;;
 esac
 if [[ -n "${DIFFSIDE_RESULT_BUNDLE:-}" ]]; then
     options+=(-resultBundlePath "$DIFFSIDE_RESULT_BUNDLE")

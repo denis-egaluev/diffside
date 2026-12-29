@@ -11,7 +11,7 @@ VERIFIER = sys.argv.pop(1)
 PACKAGE = "Packages/DiffsideCore"
 APP, HOST = "Diffside", "DiffsideHarness"
 MCP, HELPER = "diffside-mcp", "diffside-test-mcp"
-QUICK, WINDOWS, UI = "DiffsideTests", "DiffsideWindowTests", "DiffsideUITests"
+QUICK, WINDOWS = "DiffsideTests", "DiffsideWindowTests"
 
 
 class Fixture(unittest.TestCase):
@@ -101,7 +101,7 @@ class Planner(Fixture):
         self.assertEqual(plan["paths"]["unstaged"], ["README.md"])
         self.assertCountEqual(plan["paths"]["untracked"], names)
         checks = [c["id"] for c in plan["checks"]]
-        self.assertEqual(checks, ["docs", "targets", "quick", "mcp", "windows", "previews-ru", "ui", "visual", "scale", "release"])
+        self.assertEqual(checks, ["docs", "targets", "quick", "mcp", "windows", "previews-ru", "visual", "scale", "release"])
         self.assertTrue(all(c["requires"] and c["effects"] and c["reasons"] for c in plan["checks"]))
 
     def test_missing_base_keeps_local_obligations_visible(self):
@@ -141,7 +141,7 @@ class Planner(Fixture):
         self.write("test.sh")
         plan = self.verify("plan", "--local")
         self.assertEqual([c["id"] for c in plan["checks"]],
-                         ["targets", "verification", "quick", "windows", "previews-ru", "ui", "release"])
+                         ["targets", "verification", "quick", "windows", "previews-ru", "release"])
         self.write("Sources/App/Sidebar.swift")
         ids = [c["id"] for c in self.verify("plan", "--local")["checks"]]
         self.assertIn("visual", ids)
@@ -168,7 +168,7 @@ class Targets(Fixture):
         super().setUp()
         self.folders = {
             "Sources": [APP, HOST], "Shared": [APP, HOST, QUICK, MCP, HELPER], "MCP": [MCP, HELPER],
-            "Tests/Harness": [HOST], "Tests/Windows": [WINDOWS], "Tests/Automation": [UI],
+            "Tests/Harness": [HOST], "Tests/Windows": [WINDOWS],
             "Tests/Headless": [QUICK], f"{PACKAGE}/Tests/DiffsideReviewTests": [QUICK],
         }
         self.files = []
@@ -182,14 +182,14 @@ class Targets(Fixture):
             path = f"{PACKAGE}/Sources/{module}/One.swift"
             self.write(path)
             self.clt.append((module, path))
-        for path, targets in [("Tests/Fixtures.swift", [QUICK, WINDOWS, UI]),
+        for path, targets in [("Tests/Fixtures.swift", [QUICK, WINDOWS]),
                               ("Tests/ReviewClient.swift", [QUICK, HOST]),
                               ("Icon.swift", []), ("Tests/ImageFixture.swift", []), ("Tests/AppcastProbe.swift", [])]:
             self.write(path)
             self.files.append({"path": path, "target-membership": [t + "/compile-sources" for t in targets]})
         self.sources = self.files[0]
         self.sources["membership-exceptions"] = [{"target": QUICK, "inclusions": ["nested/Example.swift"]}]
-        self.targets = [{"name": t, "build-phases": ["compile-sources"]} for t in (APP, HOST, MCP, HELPER, QUICK, WINDOWS, UI)]
+        self.targets = [{"name": t, "build-phases": ["compile-sources"]} for t in (APP, HOST, MCP, HELPER, QUICK, WINDOWS)]
         for t, dependency in zip(self.targets[:2], [MCP, HELPER]):
             t["dependencies"] = [dependency]
             self.files.append({

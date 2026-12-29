@@ -168,7 +168,11 @@ struct TabStrip: View {
         } label: {
           Image(systemName: "xmark").font(.system(size: 10, weight: .semibold))
             .foregroundStyle(.secondary).frame(width: 22, height: 24).contentShape(Rectangle())
-        }.padding(.leading, 4)
+        }
+        #if WINDOW_TESTS
+          .background { if selected { TabCloseMarker().allowsHitTesting(false) } }
+        #endif
+          .padding(.leading, 4)
           .accessibilityIdentifier(selected ? "tabs.closeSelected" : "tabs.close")
           .accessibilityLabel("Закрыть вкладку \(item.tabTitle)")
           .help("Закрыть вкладку  ⌘W")

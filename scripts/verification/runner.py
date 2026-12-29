@@ -23,7 +23,7 @@ LATEST = STATE / "latest.json"
 RESTORE = STATE / "needs-release"
 # The desktop is shared even between unrelated checkouts with different TMPDIRs.
 DESKTOP = Path(f"/private/tmp/diffside-verify-{os.getuid()}.lock")
-WINDOWED = {"windows", "previews-ru", "ui", "scale"}
+WINDOWED = {"windows", "previews-ru", "scale"}
 REPLACES_APP = {"scale", "clt", "updates"}
 FORMAT = 1
 
@@ -161,7 +161,6 @@ def commands(check, verifier, args):
         "quick": [["./test.sh"]],
         "windows": [["./test.sh", "windows-en"]],
         "previews-ru": [["./test.sh", "previews-ru"]],
-        "ui": [["./test.sh", "ui"]],
         "scale": [["./Tests/scale.sh"]],
         "homebrew": [["./Tests/homebrew.sh"]],
         "clt": [["./build.sh"], ["./Tests/installation.sh"]],

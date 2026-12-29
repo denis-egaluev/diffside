@@ -15,7 +15,7 @@ from runner import Blocked, entry, read_report
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = ROOT / "scripts/verification"
 SKILL = Path(".agents/skills/diffside-verify/SKILL.md")
-PLANS = {"Quick": {"DiffsideTests"}, "Diffside": {"DiffsideTests", "DiffsideWindowTests", "DiffsideUITests"}}
+PLANS = {"Quick": {"DiffsideTests"}, "Diffside": {"DiffsideTests", "DiffsideWindowTests"}}
 
 
 def trusted_files():

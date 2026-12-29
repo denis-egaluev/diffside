@@ -32,7 +32,7 @@ Preview checks with `./scripts/verify plan --base origin/main` or `--local` for 
 | --- | --- |
 | Documentation | Check local links and anchors, then run `git diff --check`. |
 | Swift, project or localization | `./test.sh` runs parallel headless Swift Testing suites. The Diffside scheme defaults to Quick. DiffsideHarness owns the full test plan. Use `./build.sh` to verify the release app. |
-| Interface | `./test.sh windows` for AppKit, `./test.sh ui` for XCUIAutomation. `./test.sh all` includes both and headless tests. Keep the screen unlocked and the test window focused. |
+| Interface | Run `./test.sh windows` for AppKit or `./test.sh all` to include headless tests. Keep the screen unlocked and the test window focused. Send input only inside the test host. |
 | Navigation or rendering at scale | `./Tests/scale.sh` exercises 1,000+ files. Run `./build.sh` afterwards to restore the release app. |
 | Installation or packaging | `./Tests/homebrew.sh` and `DIFFSIDE_CLT_ONLY=1 ./build.sh && ./Tests/installation.sh`. |
 

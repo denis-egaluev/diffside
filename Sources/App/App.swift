@@ -66,6 +66,9 @@ struct Diffside: App {
       .preferredColorScheme(
         review.showingWelcome && review.welcomeExit == nil ? .dark : style.scheme
       )
+      #if WINDOW_TESTS
+        .environment(\.accessibilityEnabled, true)
+      #endif
       .background(WindowGuard(tabs: tabs))
       .onAppear { tabs.start() }
       .task { await tabs.watch() }

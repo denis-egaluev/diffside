@@ -28,6 +28,7 @@ enum Risk: String, CaseIterable {
       return [.updates]
     }
     if path == "test.sh" || path.hasSuffix(".xctestplan") { return [.verification, .tests] }
+    // Comparisons against older revisions include deletions from the former automation folder.
     if path.hasPrefix("Tests/Windows/") || path.hasPrefix("Tests/Automation/")
       || path == "Tests/fixtures.sh" || path == "Tests/Fixtures.swift"
     {
@@ -168,7 +169,7 @@ struct Plan: Encodable {
   private static func select(_ reasons: [Risk: String]) -> [Check] {
     var result: [Check] = []
     let swift: [Risk] = [.swift, .mcp, .localization, .tests, .ui, .scale, .updates]
-    let desktop = "Unlocked Mac, UI Automation permission and exclusive focus"
+    let desktop = "Unlocked Mac and exclusive focus"
     let xcode = "Xcode 27.3+ and pinned packages"
     let product = "Replaces .build/Diffside.app"
     func add(_ id: String, _ risks: [Risk], _ action: String, _ requires: String, _ effects: String)
@@ -208,9 +209,6 @@ struct Plan: Encodable {
     add(
       "previews-ru", [.tests, .ui, .scale], "./test.sh previews-ru", desktop,
       "Repeats the narrow image comparison in Russian. Saves private test attachments")
-    add(
-      "ui", [.tests, .ui, .scale], "./test.sh ui", desktop,
-      "Drives the test app with mouse and keyboard")
     add(
       "visual", [.ui], "Inspect affected behavior in English and Russian at narrow widths",
       "Synthetic examples in the test app",
