@@ -76,6 +76,32 @@ struct WindowTests {
     try await WindowChecks(m: Review()).refreshTests()
   }
 
+  @Test("Narrow comparison labels at original and reduced resolution")
+  func previewEvidence() async throws {
+    try await withReview(previews: true) { checks, window in
+      let model = checks.m
+      let size = window.frame
+      defer { window.setFrame(size, display: true) }
+      window.setContentSize(NSSize(width: 940, height: 650))
+      model.imageMode = .difference
+      try await checks.waitFor { !model.busy && model.files.count == 2 }
+      for (name, reduced) in [("Original", false), ("Preview", true)] {
+        let index = try #require(model.files.firstIndex { $0.path == "\(name).png" })
+        model.select(index)
+        try await checks.waitFor {
+          model.selection == index && model.pending == nil && model.picture.pair?.reduced == reduced
+            && model.picture.difference != nil && window.isKeyWindow
+        }
+        #expect(model.picture.difference?.changed == (reduced ? 0 : 1))
+        model.picture.actualSize = true
+        let pixels = try await checks.snap("labels-\(name)", window)
+        let png = try #require(pixels.representation(using: .png, properties: [:]))
+        let language = try #require(Bundle.main.preferredLocalizations.first)
+        Attachment.record(Array(png), named: "labels-\(language)-\(name).png")
+      }
+    }
+  }
+
   @Test("Command-T and Command-W use the real menu equivalents")
   func keyboard() async throws {
     try await withReview { _, window in
@@ -84,10 +110,26 @@ struct WindowTests {
   }
 
   private func withReview(
-    welcome: Bool = false,
+    welcome: Bool = false, previews: Bool = false,
     _ body: (WindowChecks, NSWindow) async throws -> Void
   ) async throws {
-    let fixture = try await Task.detached { try Fixtures("windows") }.value
+    let fixture = try await Task.detached {
+      guard previews else { return try Fixtures("windows") }
+      let sample = try Fixtures()
+      do {
+        for width in [640, 4096] {
+          for (name, red) in [("before", UInt8(0)), ("after", UInt8(1))] {
+            try Fixtures.pixelSample(width, red: red).write(
+              to: sample.folder.appendingPathComponent("\(name)-\(width).png"))
+          }
+        }
+        try sample.run("previews")
+        return sample
+      } catch {
+        sample.remove()
+        throw error
+      }
+    }.value
     defer { fixture.remove() }
     let window = try #require(NSApp.windows.first { $0.identifier?.rawValue == "diffside" })
     window.collectionBehavior.insert(.moveToActiveSpace)
@@ -103,7 +145,7 @@ struct WindowTests {
     let checks = WindowChecks(m: tabs.active)
     checks.m.open(fixture.folder.appendingPathComponent("work").path)
     do {
-      if !welcome { _ = try await checks.workspace() }
+      if !welcome && !previews { _ = try await checks.workspace() }
       try await body(checks, window)
     } catch {
       if let pixels = try? await checks.snap("failure", window, delay: 0),

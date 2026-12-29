@@ -32,6 +32,10 @@ jobs:
           xcodebuild -version
           swift --version
           env -u DEVELOPER_DIR /usr/bin/git --version
+      - name: Check contributor guidance, source membership and verification fixtures
+        run: |
+          ./scripts/verify drift
+          ./scripts/verify test
       - run: ./Tests/homebrew.sh
       - name: Check Codex role definitions and team references offline
         run: python3 -I -B Tests/verification-agents.py

@@ -78,6 +78,18 @@ case "$1" in
     # The window test verifies the Russian trail name after switching from a map to code.
     ./Tests/image-demo.sh "$temp/Trails" ru
     ;;
+  previews)
+    git init -q -b main "$temp/work"
+    cd "$temp/work"
+    cp ../before-640.png Original.png
+    cp ../before-4096.png Preview.png
+    git add .
+    git commit -qm base
+    git switch -qc change
+    cp ../after-640.png Original.png
+    cp ../after-4096.png Preview.png
+    git commit -qam pixel
+    ;;
   windows)
     work="$temp/work"
     git init -q -b main "$work"

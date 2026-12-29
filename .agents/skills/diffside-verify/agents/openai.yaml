@@ -1,0 +1,3 @@
+interface:
+  display_name: "Verify Diffside changes"
+  short_description: "Choose Diffside checks and inspect fresh results"
