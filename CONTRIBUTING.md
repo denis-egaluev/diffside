@@ -28,7 +28,7 @@ Run an individual window scenario from the Test navigator or pass its name to Xc
 ```sh
 xcodebuild test -project Diffside.xcodeproj -scheme DiffsideHarness -testPlan Diffside \
   -destination "platform=macOS,arch=$(uname -m)" -derivedDataPath "$PWD/.build/Xcode" \
-  -only-testing:DiffsideWindowTests/WindowTests/discussions
+  '-only-testing:DiffsideWindowTests/WindowTests/discussions()'
 ```
 
 Run `./Tests/homebrew.sh` to check the launcher and source cask in a disposable home. The [release guide](docs/releases.md) covers the source ZIP, checksums and Homebrew cask.

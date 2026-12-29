@@ -48,11 +48,11 @@ struct AutomationTests {
   }
 
   @Test("A private file comment survives opening another tab")
-  func draftAcrossTabs() async throws {
-    let fixture = try await Task.detached { try Fixtures("comments") }.value
+  func draftAcrossTabs() throws {
+    let fixture = try Fixtures()
     defer { fixture.remove() }
     let app = XCUIApplication()
-    app.launchArguments = [fixture.folder.appendingPathComponent("comments").path]
+    app.launchEnvironment["DIFFSIDE_TEST_SAMPLE"] = "1"
     app.launchEnvironment["DIFFSIDE_TEST_DB"] = fixture.folder.appendingPathComponent("test.sqlite3").path
     app.launch()
     defer { app.terminate() }
@@ -65,8 +65,9 @@ struct AutomationTests {
 
     let editor = app.textViews["review.editor"]
     try click(editor)
-    let draft = "Check this change"
-    editor.typeText(draft)
+    // A single digit works with both supported keyboard layouts.
+    let draft = "7"
+    editor.typeKey(draft, modifierFlags: [])
     try #require(editor.value as? String == draft)
 
     try click(app.buttons["toolbar.newTab"])
@@ -74,8 +75,9 @@ struct AutomationTests {
     try click(app.buttons["tabs.closeSelected"])
     try #require(editor.waitForExistence(timeout: 5))
     #expect(editor.value as? String == draft)
-    editor.typeKey("a", modifierFlags: .command)
+    try click(editor)
     editor.typeKey(.delete, modifierFlags: [])
+    #expect(editor.value as? String == "")
   }
 
   private func click(_ element: XCUIElement) throws {

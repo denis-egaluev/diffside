@@ -19,6 +19,26 @@ func runTestDriver() async {
       print("Native UI test error:", error.localizedDescription)
       exit(1)
     }
+  #else
+    // The XCUI runner is sandboxed and cannot invoke the Git toolchain.
+    // Create a new worktree in the runner's disposable fixture from this host.
+    let environment = ProcessInfo.processInfo.environment
+    guard environment["DIFFSIDE_TEST_SAMPLE"] == "1", let database = environment["DIFFSIDE_TEST_DB"] else { return }
+    do {
+      let sample = try await Task.detached {
+        let root = URL(fileURLWithPath: database).deletingLastPathComponent()
+          .appendingPathComponent("sample-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        _ = try Git(root).run(["init", "-q", "-b", "main"])
+        for name in ["First", "Second"] {
+          try Data("struct \(name) {}\n".utf8).write(to: root.appendingPathComponent(name + ".swift"))
+        }
+        return root
+      }.value
+      Review.shared.open(sample.path)
+    } catch {
+      Review.shared.alert = error.localizedDescription
+    }
   #endif
 }
 
