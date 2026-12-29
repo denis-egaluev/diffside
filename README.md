@@ -61,6 +61,7 @@ Open a repository with **⌘O**. Choose a base and a branch, or review local wor
 | --- | --- |
 | Review one task at a time | Open each repository or worktree in its own tab with **⌘T**. |
 | See what changed | Press **⌘1** for a unified view or **⌘2** for side by side. Use **File Filters** to include branch commits, local changes or both. |
+| Show or hide discussions | Click **Review** at the far right of the [toolbar](docs/images/review-toolbar.png) or press **⌥⌘R**. The number shows how many threads are open. |
 | Keep your place | Mark a file reviewed and move on with **⇧V**. Hide reviewed files to see what’s left. |
 | Compare images | Put images side by side, highlight changed pixels or drag the divider. Click a point or draw a rectangle to comment. |
 
