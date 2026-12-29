@@ -14,7 +14,7 @@ Compare branches, leave feedback on code or images, and check the fix in the sam
 
 ![A reviewer asks for reading time to round up, compares the fix and marks an area on a map](docs/images/demo-en.gif)
 
-<p align="center"><sub>0.2.0 · macOS 15+ · Apple silicon and Intel · English and Russian</sub></p>
+<p align="center"><sub>0.3.0 · macOS 15+ · Apple silicon and Intel · English and Russian</sub></p>
 
 ## Install
 
@@ -95,11 +95,12 @@ To try the sample map, run `./Tests/image-demo.sh "$PWD/.build/Diffside-Image-De
 
 ## Update or uninstall
 
-Diffside does not check for app updates automatically. Quit Diffside before updating and restart connected clients afterwards. Existing reviews and drafts stay on this Mac.
+Restart connected clients after an update so they pick up the new MCP server. Your reviews and drafts stay on this Mac.
 
-- **Homebrew** — `brew update` followed by `brew upgrade --cask denis-egaluev/tap/diffside`.
-- **Prebuilt app** — download the new ZIP and replace **Diffside.app** in Applications.
-- **Checkout** — `git pull --ff-only` followed by `./install.sh`.
+- **Prebuilt app, 0.3.0 or later** — choose **Diffside → Check for Updates…**. To check GitHub for stable versions in the background, turn on automatic checks in **Settings → General → App Updates**. By default Diffside checks only on request. You choose when to install.
+- **Prebuilt app, 0.1.0 Beta or 0.2.0** — quit Diffside, download the [latest app ZIP](https://github.com/denis-egaluev/diffside/releases/latest) and replace **Diffside.app** in Applications once to get the updater.
+- **Homebrew** — quit Diffside and run `brew update` followed by `brew upgrade --cask denis-egaluev/tap/diffside`.
+- **Checkout** — quit Diffside and run `git pull --ff-only` followed by `./install.sh`.
 
 Before removing the app, disconnect clients in **Settings → Integrations**. Quit Diffside and run `brew uninstall --cask denis-egaluev/tap/diffside` or move a manual installation to the Trash. Your [local reviews](PRIVACY.md#retention-and-removal) stay on your Mac.
 

@@ -22,6 +22,8 @@ The regular app shares settings and reviews with an installed copy. The test tar
 | `./test.sh ui` | Swift Testing and XCUIAutomation driving the app from a separate process. |
 | `./test.sh all` | All three test targets in the Diffside plan. |
 | `./build.sh` | A locally signed release at `.build/Diffside.app` for the current Mac. |
+| `./build.sh universal` | Universal release with [Sparkle](https://sparkle-project.org/). Xcode resolves the pinned package. The Command Line Tools and Homebrew builds have no Sparkle dependency. |
+| `./Tests/updates.sh` | After the universal build, exercise the embedded updater with a local feed and disposable signing key. |
 | `./Tests/installation.sh` | Installation and upgrade checks using the release build and a temporary directory. |
 
 Run an individual window scenario from the Test navigator or pass its name to Xcode. For example, this runs only the test of line selection and discussion replies.

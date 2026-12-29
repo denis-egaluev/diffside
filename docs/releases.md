@@ -2,7 +2,7 @@
 
 ## Universal app on GitHub Releases
 
-Pushing a new version tag such as `v1.2.3` or `v1.2.3-beta` **publishes a release**. Complete the [local checks](#prepare-locally) first. The [release workflow](../.github/workflows/release.yml) builds the tagged commit, checks the version against `Info.plist` and runs the installation tests. It checks both the app and the MCP server inside the unpacked ZIP for ad hoc signatures on Apple silicon and Intel. No Apple signing credentials are required. The app is not notarized.
+Pushing a new version tag such as `v1.2.3` creates a **draft**. A beta tag such as `v1.2.3-beta` publishes a pre-release outside the stable update feed. Complete the [local checks](#prepare-locally) first. The [release workflow](../.github/workflows/release.yml) builds the tagged commit, checks the version against `Info.plist` and runs the installation tests. It checks both the app and the MCP server inside the unpacked ZIP for ad hoc signatures on Apple silicon and Intel. No Apple signing credentials are required. The app is not notarized.
 
 The publish job checks the tag again and uploads `Diffside-<version>.zip` and `Diffside-<version>.zip.sha256`. New beta releases are marked as pre-releases. If a release already exists, the workflow preserves its notes, status and assets. It stops if either file already exists. The Homebrew source archive and tap are managed separately.
 
@@ -10,11 +10,35 @@ To add the app to an existing release, run **Actions → Release macOS app → R
 
 ```sh
 ./build.sh universal
+./Tests/updates.sh
 ./Tests/installation.sh
 ./scripts/package-adhoc.sh "v$(./scripts/release-version.sh Info.plist)"
 ```
 
 Inspect the files under `.build/adhoc-<version>/`. After publication, download the ZIP and its checksum into an empty directory and run `shasum -a 256 -c Diffside-<version>.zip.sha256` with the actual version. Unzip the app and verify both languages and MCP on a test Mac.
+
+### Sign and publish a stable release
+
+Starting with 0.3.0, only `./build.sh universal` enables [Sparkle](https://sparkle-project.org/documentation/). The app requests `https://github.com/denis-egaluev/diffside/releases/latest/download/appcast.xml`. Keep the previous release marked latest until the new draft contains the signed feed and both archives. Never upload a beta to this feed. Increase the numeric `CFBundleVersion` for every release. Sparkle uses it to order builds.
+
+Run these commands from the exact tagged checkout after the release workflow succeeds. Use the Mac with the Diffside Ed25519 key in the login Keychain, under Sparkle account `local.diffside.mac`. Back up the key securely. Losing it requires a manual installation to establish a new trust key. Keep it out of Git and CI. The signing tool uses the Sparkle package resolved by the universal build.
+
+```sh
+version=$(./scripts/release-version.sh Info.plist)
+tag=v$version
+dir=.build/draft-$version
+mkdir "$dir"
+gh release download "$tag" -D "$dir" -p "Diffside-$version.zip" -p "Diffside-$version.zip.sha256"
+./scripts/sign-appcast.sh "$dir"
+```
+
+Check the output against the tag and the draft ZIP. The feed must have one item with the correct build number, display version, minimum system, bundle identifier, exact GitHub download URL, archive length and signatures. Use a disposable test copy to check the feed with the embedded Sparkle. An equal build should report no update and a smaller build should find this version. Never sign a locally rebuilt substitute for the uploaded archive.
+
+```sh
+gh release upload "$tag" "$dir/appcast.xml" .build/source-"$version"/Diffside-*.zip{,.sha256}
+```
+
+Review the release notes and verify every draft asset. Publish with `gh release edit "$tag" --draft=false --latest`. Download the feed through the app’s latest URL and compare it with the signed file before updating the tap. Leave previously published files intact.
 
 ## Homebrew source releases
 
@@ -39,7 +63,7 @@ For **0.1.0 Beta**, the bundle version is `0.1.0` and the channel is `Beta`. The
 
 Only follow these steps when ready to publish.
 
-1. Push the version tag for the same source commit and wait for **Release macOS app** to finish. Attach the generated source ZIP and checksum to the [GitHub release](https://github.com/denis-egaluev/diffside/releases). Homebrew expects the named asset. GitHub’s automatically generated archives have different names and checksums. Never replace a released archive in place.
+1. Push the version tag for the same source commit and wait for **Release macOS app** to finish. For a stable release, [sign the feed and publish the draft](#sign-and-publish-a-stable-release). For a beta, attach the generated source ZIP and checksum to the [GitHub pre-release](https://github.com/denis-egaluev/diffside/releases). Homebrew expects the named asset. GitHub’s automatically generated archives have different names and checksums. Never replace a released archive in place.
 2. Verify the download against the generated checksum. Put the matching `diffside.rb` in `Casks/` in [denis-egaluev/homebrew-tap](https://github.com/denis-egaluev/homebrew-tap). The ZIP URL and SHA-256 must change together. Use `./scripts/render-source-cask.sh VERSION SHA256` to regenerate the cask from an existing archive.
 3. Run `brew style --cask denis-egaluev/tap/diffside` and `brew audit --cask denis-egaluev/tap/diffside` in a checkout of the updated tap. Publish the tap change only once the archive is reachable.
 4. Test a fresh install and an upgrade from the previous release on separate test setups.

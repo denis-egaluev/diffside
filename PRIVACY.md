@@ -19,6 +19,8 @@ The MCP server runs locally over standard input and output. A client may send in
 
 **Connecting or disconnecting** registers or removes the server in the client’s user configuration, either directly or through its CLI. Restart the client to pick up a change.
 
+**Checking for app updates** in the universal GitHub download contacts GitHub and its release asset servers. Sparkle sends the app and framework versions in the user agent. The servers see your IP address. Checks include no repository paths, review text or Git identity. System profiling is off. Checks run on request unless you enable background checks in **Settings → General**. Installing an update requires your confirmation.
+
 **Loading a Gravatar** is optional. When you confirm the request, Diffside sends a SHA-256 hash of your normalized Git email to Gravatar. This identifier can be matched to an email address. You can choose a local image instead.
 
 ## Retention and removal
