@@ -21,6 +21,14 @@ test -x "$app/Contents/MacOS/Diffside"
 test -x "$app/Contents/MacOS/diffside-mcp"
 test ! -e "$app/Contents/PlugIns"
 test ! -e "$app/Contents/MacOS/diffside-test-mcp"
+if [[ ! -e "$app/Contents/Frameworks/Sparkle.framework" ]]; then
+    for key in SUFeedURL SUPublicEDKey; do
+        if plutil -extract "$key" raw "$app/Contents/Info.plist" >/dev/null 2>&1; then
+            echo "Source-only app advertises $key" >&2
+            exit 1
+        fi
+    done
+fi
 test "$(plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw "$app/Contents/Info.plist")" = diffside
 # Tool discovery exercises the installed helper without opening the review database.
 echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | \

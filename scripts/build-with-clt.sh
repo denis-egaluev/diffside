@@ -43,6 +43,9 @@ files=("${shared[@]}")
 collect_swift MCP
 swiftc "${opts[@]}" "${files[@]}" -o "$app/MacOS/diffside-mcp"
 cp Info.plist "$app/Info.plist"
+# Don't advertise a binary update feed to external tools for source-managed installs.
+plutil -remove SUFeedURL "$app/Info.plist"
+plutil -remove SUPublicEDKey "$app/Info.plist"
 plutil -replace CFBundleExecutable -string Diffside "$app/Info.plist"
 plutil -replace CFBundleIdentifier -string local.diffside.mac "$app/Info.plist"
 plutil -replace CFBundleURLTypes.0.CFBundleURLSchemes.0 -string diffside "$app/Info.plist"

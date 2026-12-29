@@ -39,7 +39,7 @@ jobs:
         run: |
           xcodebuild -quiet build-for-testing -project Diffside.xcodeproj -scheme DiffsideHarness \
             -testPlan Diffside -destination "platform=macOS,arch=$(uname -m)" \
-            -derivedDataPath "$PWD/.build/Xcode" SWIFT_EMIT_LOC_STRINGS=YES
+            -derivedDataPath "$PWD/.build/Xcode" SWIFT_EMIT_LOC_STRINGS=YES DIFFSIDE_UPDATES=DIFFSIDE_SPARKLE
           python3 Tests/check-localizations.py
       - name: Test installation from source
         run: |
@@ -47,6 +47,7 @@ jobs:
           ./Tests/installation.sh
       - run: ./build.sh universal
       - run: ./Tests/installation.sh
+      - run: ./Tests/updates.sh
       - name: Verify the universal app ZIP and ad hoc signatures
         run: ./scripts/package-adhoc.sh "v$(./scripts/release-version.sh Info.plist)"
       - name: Check the source archive and cask

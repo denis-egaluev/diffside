@@ -25,6 +25,16 @@ plist="$bundle/Contents/Info.plist"
 cmp LICENSE "$bundle/Contents/Resources/LICENSE"
 cmp BRANDING.md "$bundle/Contents/Resources/BRANDING.md"
 codesign --verify --deep --strict --all-architectures "$bundle"
+# Manual workflow runs may package tags that predate Sparkle.
+if plutil -extract SUFeedURL raw Info.plist >/dev/null 2>&1; then
+    cmp Sparkle-LICENSE.txt "$bundle/Contents/Resources/Sparkle-LICENSE.txt"
+    sparkle="$bundle/Contents/Frameworks/Sparkle.framework/Versions/Current"
+    for binary in Sparkle Autoupdate Updater.app/Contents/MacOS/Updater; do
+        [[ -x "$sparkle/$binary" ]] || fail "Missing Sparkle executable: $binary."
+        for arch in arm64 x86_64; do xcrun lipo "$sparkle/$binary" -verify_arch "$arch"; done
+    done
+    otool -L "$bundle/Contents/MacOS/Diffside" | grep -F '@rpath/Sparkle.framework/' >/dev/null
+fi
 for name in Diffside diffside-mcp; do
     binary="$bundle/Contents/MacOS/$name"
     [[ -x "$binary" ]] || fail "Missing executable: $name."

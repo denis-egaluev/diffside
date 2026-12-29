@@ -105,6 +105,9 @@ jobs:
             if [[ "$version" == *-beta ]]; then
               flags+=(--prerelease --latest=false)
               title="Diffside ${version%-beta} Beta"
+            else
+              # Keep latest/download/appcast.xml on the previous stable release until signed locally.
+              flags+=(--draft)
             fi
             gh release create "$TAG" "${flags[@]}" --title "$title" "$archive" "$archive.sha256" \
               --notes "The universal macOS app is ad hoc signed and has not been notarized by Apple. See [installation instructions](https://github.com/$GH_REPO/blob/$TAG/README.md#install)."
