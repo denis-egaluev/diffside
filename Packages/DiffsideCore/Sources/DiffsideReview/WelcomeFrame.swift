@@ -66,8 +66,7 @@ public struct WelcomeFrame: Sendable {
   }
 }
 
-// Move each column along one continuous curve. Its rows keep the same vertical
-// order all the way to the icon, even when the two waves cross each other.
+// The grid samples these curves to decide which cells to illuminate.
 public struct WelcomeWave: Sendable {
   public let phase: Double
   public let growth: Double
@@ -80,12 +79,17 @@ public struct WelcomeWave: Sendable {
   }
 
   public func sample(_ x: Double, lane: Double, strand: Double) -> (y: Double, depth: Double) {
+    let band = profile(x, strand: strand)
+    return (band.center + lane * band.width, band.depth)
+  }
+
+  func profile(_ x: Double, strand: Double) -> (center: Double, width: Double, depth: Double) {
     let swell = sin(2.6 * x - flow + 0.60 * strand)
     let angle = 3.85 * x + phase + 0.28 * swell + 0.12 * strand
     let depth = strand * cos(angle)
     let crest = strand * sin(angle) * (0.91 + 0.10 * swell)
     let width = 0.50 + 0.09 * depth + 0.055 * sin(4.2 * x - flow)
     let drift = 0.12 * sin(5.1 * x - flow + 0.35 * strand)
-    return ((crest + drift + lane * width) * growth, depth)
+    return ((crest + drift) * growth, width * growth, depth)
   }
 }

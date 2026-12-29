@@ -55,6 +55,8 @@ If `diffside` opens another program, check `type -a diffside`. Run `"$(brew --pr
 
 ## Review a change
 
+On first launch, [green pluses and red minuses form the equals sign](docs/images/welcome.gif) in the Diffside icon. With Reduce Motion enabled in macOS, you’ll see the welcome screen right away.
+
 Open a repository with **⌘O**. Choose a base and a branch, or review local work before committing. Diffside reads local Git data. You can review changes offline, without an account or a connected agent.
 
 | What you want to do | How |
