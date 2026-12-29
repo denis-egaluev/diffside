@@ -22,7 +22,54 @@ struct OnboardingTests {
     #expect(player.start != nil && player.elapsed == 0, "replay")
   }
 
-  @Test("Waves retain their order as the icon settles")
+  @Test("The brighter wave changes the sign without moving the cell")
+  func stationaryWaves() {
+    let size = CGSize(width: 1050, height: 640)
+    func grid(_ time: Double) -> WelcomeGrid {
+      WelcomeGrid(WelcomeFrame(time: time, size: size))
+    }
+    let opening = grid(0.8)
+    let crossing = grid(2)
+    let column = WelcomeGrid.columns / 2
+    let row = WelcomeGrid.rows / 2
+    let green = opening.column(column).sample(row: row, seed: 0.5, barX: 0)
+    let red = crossing.column(column).sample(row: row, seed: 0.5, barX: 0)
+    #expect(green.positive && green.light > 0.5)
+    #expect(!red.positive && red.light > 0.5)
+    for (x, y) in [(0, 0), (column, row), (column + 23, row - 8)] {
+      #expect(opening.position(column: x, row: y) == crossing.position(column: x, row: y))
+    }
+
+    let bars = grid(2.9).column(column)
+    let top = bars.sample(row: row - 4, seed: 0.5, barX: 0)
+    let bottom = bars.sample(row: row + 4, seed: 0.5, barX: 0)
+    let gap = bars.sample(row: row, seed: 0.5, barX: 0)
+    #expect(!top.positive && bottom.positive)
+    #expect(top.light > 0.8 && bottom.light > 0.8 && gap.light < 0.2)
+  }
+
+  @Test("The grid closes up to the sampled icon before the diagonal reveal")
+  func iconAlignment() {
+    for size in [CGSize(width: 910, height: 540), CGSize(width: 1440, height: 900)] {
+      let frame = WelcomeFrame(time: WelcomeFrame.revealStart, size: size)
+      let grid = WelcomeGrid(frame)
+      let open = WelcomeGrid(WelcomeFrame(time: 2, size: size))
+      let moving = WelcomeGrid(WelcomeFrame(time: 2.7, size: size))
+      let left = WelcomeGrid.iconInset
+      #expect(open.position(column: left, row: 0).x < moving.position(column: left, row: 0).x)
+      #expect(moving.position(column: left, row: 0).x < grid.position(column: left, row: 0).x)
+      #expect(grid.waveOpacity == 0)
+      for (i, j) in [(0, 0), (29, 15), (30, 24), (59, 39)] {
+        let point = grid.position(column: left + i, row: j)
+        let u = (Double(i) + 0.5) / Double(WelcomeGrid.iconColumns)
+        let v = (Double(j) + 0.5) / Double(WelcomeGrid.rows)
+        #expect(abs(point.x - frame.side * (u - 0.5)) < 0.001)
+        #expect(abs(point.y - frame.side * (0.5 - v)) < 0.001)
+      }
+    }
+  }
+
+  @Test("The waves unfold before the icon settles")
   func geometry() {
     func frame(_ time: Double) -> WelcomeFrame {
       WelcomeFrame(time: time, size: CGSize(width: 1050, height: 640))
