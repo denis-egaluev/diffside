@@ -4,6 +4,12 @@ import SwiftUI
 
 struct ReviewToolbar: ToolbarContent {
   @Bindable var m: Review
+
+  private var showsComparisonPicker: Bool {
+    if m.hasPicture { return m.preview?.oldImage != nil && m.preview?.newImage != nil }
+    return !m.oneSided
+  }
+
   var body: some ToolbarContent {
     ToolbarItemGroup(placement: .navigation) {
       Button {
@@ -44,31 +50,19 @@ struct ReviewToolbar: ToolbarContent {
         }
       }
     }
-    ToolbarItem(placement: .primaryAction) {
-      if m.hasPicture {
-        if m.preview?.oldImage != nil && m.preview?.newImage != nil {
-          ComparisonPicker(
-            title: String(localized: "Режим сравнения изображений"), selection: $m.imageMode,
-            modes: [
-              (.sideBySide, "rectangle.split.2x1", String(localized: "Рядом"), String(localized: "Рядом  ⌘1")),
-              (.difference, "square.on.square", String(localized: "Подсветка различий"), String(localized: "Подсветить различия  ⌘2")),
-              (.wipe, "slider.horizontal.below.rectangle", String(localized: "Шторка"), String(localized: "Шторка  ⌘3")),
-            ])
-            .fixedSize()
+    if showsComparisonPicker {
+      if #available(macOS 26, *) {
+        // The toolbar's interactive glass flashes across the whole picker on mouse down.
+        // Let NSSegmentedControl handle hover and selection inside a static capsule.
+        ToolbarItem(placement: .primaryAction) {
+          comparisonPicker.glassEffect(.regular, in: .capsule)
         }
-      } else if !m.oneSided {
-        ComparisonPicker(
-          title: String(localized: "Режим сравнения изменений"),
-          selection: Binding(get: { m.prefs.split }, set: m.setSplit),
-          modes: [
-            (false, "rectangle", String(localized: "Одна колонка"), String(localized: "Одна колонка  ⌘1")),
-            (true, "rectangle.split.2x1", String(localized: "Две колонки"), String(localized: "Две колонки  ⌘2")),
-          ])
-          .fixedSize().help("Показать изменения в одной или двух колонках")
+        .sharedBackgroundVisibility(.hidden)
+      } else {
+        ToolbarItem(placement: .primaryAction) { comparisonPicker }
       }
     }
     ToolbarItemGroup(placement: .primaryAction) {
-      ReviewToggle(board: m.discussions)
       Button {
         if m.hasPicture { m.searchFiles() } else { m.find() }
       } label: {
@@ -99,10 +93,39 @@ struct ReviewToolbar: ToolbarContent {
         Divider()
         SettingsLink { Label("Настройки…", systemImage: "gearshape") }
       } label: {
-        Image(systemName: "ellipsis.circle")
+        Image(systemName: "ellipsis")
       }
       .menuIndicator(.hidden)
       .help("Настройки сравнения и действия с файлом")
+    }
+    if #available(macOS 26, *) {
+      ToolbarSpacer(.fixed, placement: .primaryAction)
+    }
+    ToolbarItem(placement: .primaryAction) {
+      ReviewToggle(board: m.discussions)
+    }
+  }
+
+  @ViewBuilder
+  private var comparisonPicker: some View {
+    if m.hasPicture {
+      ComparisonPicker(
+        title: String(localized: "Режим сравнения изображений"), selection: $m.imageMode,
+        modes: [
+          (.sideBySide, "rectangle.split.2x1", String(localized: "Рядом"), String(localized: "Рядом  ⌘1")),
+          (.difference, "square.on.square", String(localized: "Подсветка различий"), String(localized: "Подсветить различия  ⌘2")),
+          (.wipe, "slider.horizontal.below.rectangle", String(localized: "Шторка"), String(localized: "Шторка  ⌘3")),
+        ])
+        .fixedSize()
+    } else {
+      ComparisonPicker(
+        title: String(localized: "Режим сравнения изменений"),
+        selection: Binding(get: { m.prefs.split }, set: m.setSplit),
+        modes: [
+          (false, "rectangle", String(localized: "Одна колонка"), String(localized: "Одна колонка  ⌘1")),
+          (true, "rectangle.split.2x1", String(localized: "Две колонки"), String(localized: "Две колонки  ⌘2")),
+        ])
+        .fixedSize().help("Показать изменения в одной или двух колонках")
     }
   }
 }
