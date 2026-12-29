@@ -32,6 +32,11 @@ jobs:
           xcodebuild -version
           swift --version
           env -u DEVELOPER_DIR /usr/bin/git --version
+      - name: Check contributor guidance, source membership and verification fixtures
+        run: |
+          ./scripts/verify docs
+          ./scripts/verify targets
+          ./scripts/verify test
       - run: ./Tests/homebrew.sh
       - name: Run Quick in one test runner
         run: ./test.sh ci

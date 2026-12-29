@@ -4,6 +4,7 @@ Diffside is a native macOS 15+ review app and a local MCP server, both written i
 
 ## Where to start
 
+- See [project layout and ownership](CONTRIBUTING.md#project-layout) and [verification scenarios and troubleshooting](docs/verification.md).
 - Review state and navigation live in `Sources/Review/Review.swift` and `Sources/Review/ReviewTabs.swift`. For rendering, start with `Sources/Editor/CodeView.swift` or `Sources/Images/ImageReview.swift`. Preserve the selected file per tab and scroll position per file. Discard stale asynchronous results after a switch.
 - Git, patch parsing, image comparison, caching and persistence are shared in `Packages/DiffsideCore/Sources/DiffsideCore/`. Keep Git and image processing off the main thread. Preserve size limits and lazy loading for large comparisons.
 - MCP tools live in `MCP/main.swift`, live updates in `MCP/Subscriptions.swift`, and client setup in `Sources/Settings/Integrations.swift`. Keep [tool documentation](docs/mcp.md) in sync. Cover subscription changes in `Tests/Headless/SubscriptionTests.swift`.
@@ -18,7 +19,7 @@ Diffside is a native macOS 15+ review app and a local MCP server, both written i
 
 ## Check the change
 
-Add a regression test for bug fixes when practical. Run the relevant checks in sequence because they share `.build`.
+Use `./scripts/verify plan --base origin/main` to preview checks for the branch and local edits, or `--local` for pending edits only. Add risks the paths miss, e.g. `--risk scale`. A plan runs no tests. Add a regression test for bug fixes when practical. Run checks in sequence because they share `.build`.
 
 | Change | Checks |
 | --- | --- |

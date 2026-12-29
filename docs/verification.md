@@ -1,0 +1,48 @@
+# Choosing checks for a change
+
+Run these commands from a trusted Diffside checkout on macOS with Xcode 27.3 or later. They need no agent, model credentials or live review server. The launcher compiles a small Swift tool in a temporary directory with the [read-only Git wrapper](../Packages/DiffsideCore/Sources/DiffsideCore/Git.swift). The documentation and fixture checks use Python 3.
+
+## Plan before running
+
+```sh
+./scripts/verify plan --base origin/main
+./scripts/verify plan --local --risk mcp --risk ui
+./scripts/verify plan --base main --risk scale --json
+```
+
+`plan` lists checks in order with reasons, prerequisites and side effects. Run the applicable commands yourself using [the build and test guide](../CONTRIBUTING.md#build-and-test). Planning never starts a build of Diffside, opens a window, fetches a ref, stages a file or publishes anything.
+
+- The default base is the locally available `origin/main`. The planner finds the common ancestor and lists branch changes since that commit. It adds the index, unstaged changes and non-ignored untracked files separately. A rename contributes both paths. Opposing staged and unstaged edits still count.
+- Use `--base REF` to select a different local revision, including on a detached HEAD. Use `--local` only when deliberately excluding committed branch work. If history is missing or ambiguous, the planner reports a gap and still lists checks it can infer locally.
+- Repeat `--risk` to add concerns. The available names are `docs`, `verification`, `ci`, `swift`, `mcp`, `localization`, `ui`, `scale`, `packaging` and `updates`. Path rules give a minimum. Consider how a change affects callers, including changes to behavior with no UI files in the diff.
+- `--json` includes revision IDs, paths grouped by layer, checks and gaps. Treat filenames and reasons as local data. Never evaluate output as shell commands. Plans do not certify that a check ran. Replan after edits.
+
+## What to verify
+
+| Scenario | Evidence |
+| --- | --- |
+| A label changes for reduced images | Test original and reduced inputs. Check both languages in the isolated app at narrow widths. Inspect the accessibility label. |
+| A background refresh changes file selection | Exercise tab switching, scroll restoration and rapid navigation. Add `--risk scale` even if the change is outside the editor. Restore the release app after the scale driver, including after failure. |
+| A new helper source or MCP behavior | Check both helper targets. Test private drafts, pagination, cancellation and competing replies against a disposable store. Check [the protocol](mcp.md) and report which optional client CLIs actually ran. |
+| Layout, installation or updater changes | Compare Xcode and CLI sources. Check the CLT installation before replacing the product. For Sparkle, exercise the universal build and local feed with a disposable key. Keep release and publication separate. |
+
+Use [the project boundaries](../AGENTS.md#boundaries) and [ownership map](../CONTRIBUTING.md#project-layout). Keep test repositories synthetic. Use `DiffsideHarness`, `diffside-test-mcp` and a disposable `DIFFSIDE_TEST_DB`. The production helper uses the real store. Keep logs and captures private.
+
+## Structural checks
+
+`./scripts/verify targets` compares Swift files on disk, including untracked files, with the [Xcode project](../Diffside.xcodeproj/project.xcproj). It follows synchronized folders, explicit compile entries and membership exceptions. It also checks the app-to-helper dependencies and keeps the helper package boundary at DiffsideCore. The CLT comparison uses [the same source lists](../scripts/clt-sources.sh) as the [source build](../scripts/build-with-clt.sh). Use `--json` for counts and findings.
+
+- App and helper sources belong to their respective production and test pairs. Shared code also participates in Quick. Only listed app files opt into Quick.
+- Test drivers and test bundles have their own roots. `Tests/Fixtures.swift` and `Tests/ReviewClient.swift` have explicit consumers. The image generator, appcast probe and icon generator compile separately.
+- This is a repository-specific check. It cannot evaluate arbitrary build settings, package manifests or runtime loading. Run the real builds too.
+
+`./scripts/verify docs` checks inline local links and simple heading anchors in Markdown at the root and under `docs/`. It also checks paths in `AGENTS.md` for moved sources and scripts. It does not contact external sites. Use `git diff --check` for unstaged changes and `git diff --cached --check` for the index. Inspect branch changes against the merge base and check new files separately.
+
+`./scripts/verify test` exercises the verifier with isolated Git repositories and synthetic project data. Public [CI](../.github/workflows/ci.yml) runs these checks alongside the normal build.
+
+## Troubleshooting
+
+- Exit 0 means the requested command completed without a reported gap. For a plan this includes a clean comparison. Exit 1 indicates findings. Exit 2 indicates an incomplete plan, unsupported input or invalid invocation. Check stderr for tool errors before consuming JSON.
+- If a ref is missing, verify the intended base and available history. If a file is unclassified, inspect it and add any relevant risks. Document the gap until the path rules cover it.
+- For unexpected target membership, check the owning folder, exceptions, explicit compile entries and CLT selector. Update the verifier and its fixtures together when the project layout changes.
+- Run commands sharing `.build` in sequence. Keep windowed runs exclusive across worktrees. If the desktop is busy or locked, finish feasible headless checks and report the blocked scenarios. Never infer a visual pass from Quick or from a successful build.

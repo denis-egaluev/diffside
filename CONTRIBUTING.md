@@ -14,8 +14,13 @@ Fork the repository, clone your fork, and create a branch from `main`. For devel
 
 The regular app shares settings and reviews with an installed copy. The test targets use an isolated app, disposable repositories, a separate URL scheme, and a test MCP helper. Integration tests exercise the real Codex and Claude Code CLIs with temporary profiles when those tools are installed.
 
+Start with `./scripts/verify plan --base origin/main` for a branch or `./scripts/verify plan --local` for pending edits only. This lists suggested checks without running them. See [verification](docs/verification.md) for additional risks, check selection and troubleshooting.
+
 | Command | What it runs |
 | --- | --- |
+| `./scripts/verify targets` | Check source membership in Xcode and the Command Line Tools build. |
+| `./scripts/verify docs` | Check local documentation links, anchors and paths in the project guide. |
+| `./scripts/verify test` | Exercise the verifier on disposable repositories and synthetic projects. |
 | `./test.sh` | Parallel Swift Testing unit and integration tests, including MCP pagination, cancellation and pending window requests. No app window opens. |
 | `./test.sh ci` | Same Quick plan with parallel testing disabled. Use this to reproduce CI. |
 | `./test.sh windows` | Independent AppKit scenarios for focus, pixels, MCP replies, images and tabs, plus database failure and retry tests. |
