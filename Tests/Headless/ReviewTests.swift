@@ -253,7 +253,13 @@ struct ReviewTests {
     try #require(
       oldRange.rangeLabel == "Строки 5–7" && oldRange.label == "До.swift · −5–7"
         && newRange.rangeLabel == "Строки 5–8" && newRange.label == "После.swift · +5–8",
-      "inline ranges omit the side and inspector ranges keep signs and the correct file")
+      "unified ranges omit the side and inspector ranges keep signs and the correct file")
+    var newLine = newRange
+    newLine.startLine = nil
+    #expect(anchor.splitLineLabel == "L7")
+    #expect(newLine.splitLineLabel == "R8")
+    #expect(oldRange.splitLineLabel == "L5–7")
+    #expect(newRange.splitLineLabel == "R5–8")
     var image = ReviewAnchor(
       path: "Map.png", before: "Map.png", side: .file, line: nil,
       excerpt: nil, start: anchor.start, end: anchor.end, working: true, version: anchor.version)

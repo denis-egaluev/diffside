@@ -288,6 +288,10 @@
 "Действия с комментарием" = "Comment Actions";
 "Изменить черновик" = "Edit Draft";
 "Новый комментарий" = "New Comment";
+"Строка %lld слева" = "Line %lld on the left";
+"Строка %lld справа" = "Line %lld on the right";
+"Строки %lld–%lld слева" = "Lines %lld–%lld on the left";
+"Строки %lld–%lld справа" = "Lines %lld–%lld on the right";
 "Обсуждение" = "Thread";
 "Развернуть обсуждение" = "Expand Thread";
 "Свернуть обсуждение" = "Collapse Thread";
