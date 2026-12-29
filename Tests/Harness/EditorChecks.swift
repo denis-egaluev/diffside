@@ -152,14 +152,18 @@ extension WindowChecks {
         table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
         try await waitFor { table.selectedRow == row && m.selectedFolder == nil }
         try check(m.navigator.canvas === view && m.revision == n, "retained preview")
-        m.unseen = true
+        m.reviewFilter = .unreviewed
         try check(
           m.progressByFolder[parent.path]?.viewed == 1
             && m.progressByFolder[parent.path]?.total == count, "unfiltered denominator")
-        m.unseen = false
-        m.filter = (current.path as NSString).lastPathComponent
+        m.reviewFilter = .all
+        m.filter = (current.path as NSString).lastPathComponent.uppercased()
+        try check(m.visible == [index], "file search ignores case")
         try check(
           m.navigateFolder(expand: false) && !m.visible.contains(index), "fold search result")
+        try check(
+          m.count(for: .all) == 1 && m.count(for: .unreviewed) == 0,
+          "filter counts include folded search results")
         m.filter = ""
         try check(m.visible.contains(index), "normal tree unaffected by search")
         m.prefs.tree = false
@@ -342,42 +346,47 @@ extension WindowChecks {
     try await waitFor { m.revision > n4 && !m.busy }
     try check(m.viewed, "persistent viewed flag")
     try check(m.includesLocal && m.includesCommits && !m.hasFileFilters, "no active filters")
-    m.unseen = true
-    try check(m.hasFileFilters && !m.hasSourceFilter, "hide reviewed filter")
-    let next = m.visible.first
-    if let next { m.select(next) }
+    m.chooseReviewFilter(.unreviewed)
+    try check(m.hasFileFilters && !m.hasSourceFilter, "unreviewed filter keeps both sources")
     try await waitFor { m.pending == nil }
-    let path = m.current?.path
-    let query = path.map { ($0 as NSString).lastPathComponent } ?? ""
+    guard let path = m.current?.path, let next = m.visible.first else {
+      throw Problem("Missing unreviewed file")
+    }
+    try check(m.selection == next && !m.viewed, "filter selects the first remaining file")
+    let query = (path as NSString).lastPathComponent
     m.filter = query
     let n5 = m.revision
-    m.setLocal(false)
+    m.setScope(.branch)
     try await waitFor { m.revision > n5 }
     try check(m.includesCommits && !m.includesLocal && m.diff?.working == false, "commits only")
-    try check(m.unseen && m.filter == query && m.hasSourceFilter, "filters compose with search")
-    if let path, m.files.contains(where: { $0.path == path }) {
-      try check(m.current?.path == path, "changing source retains matching file")
-    }
-    m.setCommits(false)
-    try check(m.scope == .branch && !m.busy, "at least one source stays enabled")
-    m.resetFileFilters()
-    try await waitFor { !m.busy && m.pending == nil }
     try check(
-      !m.hasFileFilters && m.scope == .all && m.filter == query && m.current?.path == path,
-      "filter reset preserves search and file")
+      m.reviewFilter == .unreviewed && m.filter == query && m.hasSourceFilter,
+      "filters compose with search")
+    try check(
+      m.current?.path == path && m.count(for: .unreviewed) == 1, "source retains matching file")
+    m.setScope(.branch)
+    try check(m.scope == .branch && !m.busy, "reselecting the same source does not reload")
+    m.resetFileFilters()
+    try check(
+      !m.hasFileFilters && m.scope == .branch && m.filter == query && m.current?.path == path
+        && !m.busy && m.pending == nil,
+      "filter reset preserves source, search and file")
     m.filter = ""
-    m.setLocal(false)
-    try await waitFor { !m.busy && m.pending == nil }
     let n6 = m.revision
     if let commit = m.diff?.commits.first?.ref {
       m.chooseRef(commit, for: .commit)
       try await waitFor { m.revision > n6 }
       try check(m.diff?.end == commit && !m.hasFileFilters, "commit picker")
-      m.unseen = true
+      m.setScope(.all)
+      try check(!m.canChooseScope && m.scope == .branch && !m.busy, "single commit locks the source")
+      m.chooseReviewFilter(.unreviewed)
       m.resetFileFilters()
       try check(m.commit == commit && !m.hasFileFilters && !m.busy, "reset keeps selected commit")
+      m.chooseRef("", for: .commit)
+      try await waitFor { !m.busy && m.pending == nil }
+      try check(m.canChooseScope && m.scope == .branch, "restore commits only after one commit")
     }
-    m.setLocal(true)
+    m.setScope(.all)
     try await waitFor { !m.busy }
     try check(
       m.commit.isEmpty && m.includesLocal && m.includesCommits && m.diff?.working == true,
@@ -393,16 +402,18 @@ extension WindowChecks {
       try check(m.includesLocal && m.includesCommits, "restore sources after one commit")
     }
     let prior = m.current?.path
-    m.setCommits(false)
+    m.setScope(.local)
     try await waitFor { !m.busy }
     try check(m.includesLocal && !m.includesCommits && m.diff?.working == true, "local only")
-    m.setLocal(false)
-    try check(!m.busy && m.scope == .local, "local cannot be the last source turned off")
-    print("Source combinations, single commit and empty selection guard passed")
+    m.chooseReviewFilter(.unreviewed)
+    m.chooseReviewFilter(.all)
+    try check(
+      !m.busy && !m.hasFileFilters && m.scope == .local, "clearing review state keeps local scope")
+    print("Comparison sources and single commit passed")
     try await capture("local", w)
     let empty = m.files.isEmpty
     if empty { try check(!m.allReviewed, "empty comparison is not complete") }
-    m.resetFileFilters()
+    m.setScope(.all)
     try await waitFor { !m.busy && m.pending == nil }
     try check(m.scope == .all && !m.hasFileFilters, "restore both sources")
     if empty { try check(m.current?.path == prior, "empty local result keeps last file") }
@@ -415,7 +426,7 @@ extension WindowChecks {
     }
     try check(m.allReviewed, "last mark completes the comparison")
     try await capture("completed", w)
-    m.unseen = true
+    m.reviewFilter = .unreviewed
     try check(m.rows.isEmpty && m.allReviewed, "hidden reviewed files still count")
     m.mark()
     try check(!m.allReviewed && m.visible.count == 1, "removing a mark restores progress")

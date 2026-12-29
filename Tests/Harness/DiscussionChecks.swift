@@ -74,7 +74,7 @@ extension WindowChecks {
 
   func discussions(_ w: NSWindow) async throws {
     guard let first = m.visible.first else { throw Problem("Missing file") }
-    m.unseen = false
+    m.reviewFilter = .all
     w.setContentSize(NSSize(width: 1410, height: 820))
     m.select(first)
     m.setSplit(false)

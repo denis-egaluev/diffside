@@ -49,6 +49,7 @@ public struct Change: Codable, Equatable, Sendable {
   public var stamp = ""
   public var untracked = false
   private(set) var localState: String?
+  private(set) var localBlobID: String?
 
   var needsLocalContents: Bool { status != "D" && newID.allSatisfy { $0 == "0" } }
   public var canMarkReviewed: Bool {
@@ -62,7 +63,9 @@ public struct Change: Codable, Equatable, Sendable {
       .contains((path as NSString).pathExtension.lowercased())
   }
 
-  mutating func inspect(_ root: URL, previous: Change?, read: (Change, URL, Int) throws -> Data) {
+  mutating func inspect(
+    _ root: URL, previous: Change?, objectIDLength: Int, read: (Change, URL, Int) throws -> Data
+  ) {
     let location = root.appendingPathComponent(path).path
     if untracked { binary = true }
     var info = stat()
@@ -70,11 +73,18 @@ public struct Change: Codable, Equatable, Sendable {
     guard lstat(location, &info) == 0 else { return }
     let state = info.cacheKey
     localState = state
-    if untracked && info.st_mode & S_IFMT == S_IFLNK { newMode = "120000" }
+    if untracked {
+      if info.st_mode & S_IFMT == S_IFLNK {
+        newMode = "120000"
+      } else if info.st_mode & S_IXUSR != 0 {
+        newMode = "100755"
+      }
+    }
     if let previous, previous.localState == state, previous.untracked == untracked,
       previous.newMode == newMode, previous.canMarkReviewed
     {
       stamp = previous.stamp
+      localBlobID = previous.localBlobID
       if untracked {
         added = previous.added
         binary = previous.binary
@@ -91,6 +101,15 @@ public struct Change: Codable, Equatable, Sendable {
       return
     }
     stamp = "sha256:" + Data(SHA256.hash(data: bytes)).base64EncodedString()
+    // A resave can make Git report a zero ID for bytes identical to a staged
+    // or committed blob. Use the repository's object format without writing it.
+    func blobID<H: HashFunction>(_ type: H.Type) -> String {
+      var hash = H()
+      hash.update(data: Data("blob \(bytes.count)\0".utf8))
+      hash.update(data: bytes)
+      return hash.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+    localBlobID = objectIDLength == 64 ? blobID(SHA256.self) : blobID(Insecure.SHA1.self)
     if untracked {
       binary = bytes.prefix(8000).contains(0)
       if !binary {
@@ -255,7 +274,8 @@ public struct Repository: Sendable {
       }
       for i in changes.indices where changes[i].needsLocalContents {
         try Task.checkCancellation()
-        changes[i].inspect(git.root, previous: prior[changes[i].path], read: readLocal)
+        changes[i].inspect(
+          git.root, previous: prior[changes[i].path], objectIDLength: empty.count, read: readLocal)
       }
       changes.sort { $0.path.utf8.lexicographicallyPrecedes($1.path.utf8) }
     }

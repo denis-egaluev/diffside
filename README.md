@@ -60,19 +60,25 @@ Open a repository with **⌘O**. Choose a base and a branch, or review local wor
 | What you want to do | How |
 | --- | --- |
 | Review one task at a time | Open each repository or worktree in its own tab with **⌘T**. |
-| See what changed | Press **⌘1** for a unified view or **⌘2** for side by side. Use **File Filters** to include branch commits, local changes or both. |
+| See what changed | Open **All Changes** beside the branches to show only branch commits or only local changes. Press **⌘1** for a unified view or **⌘2** for side by side. |
 | Show or hide discussions | Click **Review** at the far right of the [toolbar](docs/images/review-toolbar.png) or press **⌥⌘R**. The number shows how many threads are open. |
-| Keep your place | Mark a file reviewed and move on with **⇧V**. Hide reviewed files to see what’s left. |
+| Keep your place | Mark a file reviewed and move on with **⇧V**. Choose **Unreviewed** to see what’s left. |
 | Compare images | Put images side by side, highlight changed pixels or drag the divider. Click a point or draw a rectangle to comment. |
 
 In the same comparison, saving a local file without changing its contents keeps the **Reviewed** checkmark. After a refresh, an edit clears the checkmark and restoring the reviewed contents brings it back. If Diffside can’t verify a file, for example because it exceeds the size limit, it stays unreviewed.
+
+Click the filter button next to file search or open **Compare → File Filters**. **Unreviewed** includes two groups. **[Changed Since Review](docs/images/changed-since-review-en.png)** shows files edited since you last marked them reviewed, with or without comments. **No Review History** shows files without a saved mark in this comparison.
+
+Opening a file keeps it in the list for another pass. Mark it again or restore its last reviewed version to remove it. The editor still shows changes against the selected base. The filter button is highlighted while a filter is active. Choose **All Files** to clear it and keep your search and comparison sources.
+
+Diffside remembers the last reviewed version per file, comparison and worktree across restarts. It keeps up to 1,500 marks. Inactive marks expire after 90 days. [Review marks contain no source text.](PRIVACY.md#what-stays-on-this-mac)
 
 ![A split comparison in PaperTrail with a question on lines 5–6 and an agent reply](docs/images/review.png)
 
 <details>
 <summary>What’s included in a comparison?</summary>
 
-With **Branch Commits** selected, Diffside compares the target branch with the most recent common ancestor of the two branches. Local changes compare your working tree with `HEAD`, including staged, unstaged and untracked files that Git doesn’t ignore. With both filters on, the comparison runs from the merge base to the working tree. Diffside doesn’t fetch remote branches.
+**Branch Commits** compares the target branch with the most recent common ancestor of the two branches. **Local Changes** compares your working tree with `HEAD`, including staged, unstaged and untracked files that Git doesn’t ignore. **All Changes** compares the working tree with the merge base. Diffside doesn’t fetch remote branches.
 
 For large images, **Difference** counts changed pixels in scaled-down previews. Hover over the count to see how many pixels Diffside compared. **Preview (100%)** enlarges the preview to the original dimensions. Small changes can still go undetected.
 
