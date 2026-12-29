@@ -16,14 +16,14 @@ import time
 import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from evidence import SUITES, inspect_tests
+from evidence import SUITES, screenshots, scale_metrics, inspect_tests
 
 STATE = Path(".build/verification")
 LATEST = STATE / "latest.json"
 RESTORE = STATE / "needs-release"
 # The desktop is shared even between unrelated checkouts with different TMPDIRs.
 DESKTOP = Path(f"/private/tmp/diffside-verify-{os.getuid()}.lock")
-WINDOWED = {"windows", "ui", "scale"}
+WINDOWED = {"windows", "previews-ru", "ui", "scale"}
 REPLACES_APP = {"scale", "clt", "updates"}
 FORMAT = 1
 
@@ -159,7 +159,8 @@ def commands(check, verifier, args):
         "targets": [["./scripts/verify", "targets"]],
         "verification": [["./scripts/verify", "test"]],
         "quick": [["./test.sh"]],
-        "windows": [["./test.sh", "windows"]],
+        "windows": [["./test.sh", "windows-en"]],
+        "previews-ru": [["./test.sh", "previews-ru"]],
         "ui": [["./test.sh", "ui"]],
         "scale": [["./Tests/scale.sh"]],
         "homebrew": [["./Tests/homebrew.sh"]],
@@ -260,8 +261,18 @@ class Run:
                     ["xcrun", "xcresulttool", "get", "test-results", "tests", "--path", bundle],
                     stderr=out, timeout=max(0.1, min(60, deadline - time.monotonic())))
                 row.update(inspect_tests(check, json.loads(tree)))
+                if check in ("windows", "previews-ru") and row["status"] == "passed":
+                    language = "en" if check == "windows" else "ru"
+                    dest = directory / language
+                    subprocess.run(["xcrun", "xcresulttool", "export", "attachments", "--path", bundle,
+                                    "--output-path", dest, "--filter", "labels-*.png"],
+                                   stdout=out, stderr=out, check=True,
+                                   timeout=max(0.1, min(60, deadline - time.monotonic())))
+                    row["screenshots"] = screenshots(dest, language)
             else:
                 row["status"] = "passed"
+                if check == "scale":
+                    row["metrics"] = scale_metrics(log.read_text())
         if check == "release":
             RESTORE.unlink(missing_ok=True)
 
@@ -349,11 +360,17 @@ def show(report, machine):
             detail = row.get("detail", "")
             if "passedTests" in row:
                 detail += f' · {row["passedTests"]} passed, {row["skippedTests"]} skipped'
-            missing = row.get("missingSuites", []) + row.get("missingProtocolTests", [])
+            missing = row.get("missingSuites", []) + row.get("missingProtocolTests", []) + row.get("missingTests", [])
             if missing:
                 detail += " · missing " + ", ".join(missing)
             for name, result in row.get("clients", {}).items():
                 detail += f" · {name} {result}"
+            if "screenshots" in row:
+                detail += " · " + str(Path(row["screenshots"]["Preview"]).parent)
+            if "metrics" in row:
+                stats = row["metrics"]
+                detail += (f' · p95 {stats["p95Ms"]} ms · {stats["blankPreviews"]} blank previews'
+                           f' · peak RSS {stats["peakMiB"]} MiB')
             if row["status"] != "passed" and "log" in row:
                 detail += " · " + row["log"]
             duration = f'{row["seconds"]:.1f}s' if "seconds" in row else ""
@@ -388,12 +405,16 @@ def main(verifier, argv):
         return show(job.perform(checkout), options.json)
 
 
-if __name__ == "__main__":
+def entry(command):
     try:
         with tempfile.TemporaryDirectory(prefix="diffside-verify-") as directory:
             verifier = os.path.join(directory, "verify")
             subprocess.run(["/bin/bash", "scripts/verification/compile.sh", verifier], check=True)
-            sys.exit(main(verifier, sys.argv[1:]))
+            sys.exit(command(verifier, sys.argv[1:]))
     except (Blocked, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
         print(f"verify: {error}", file=sys.stderr)
         sys.exit(2)
+
+
+if __name__ == "__main__":
+    entry(main)

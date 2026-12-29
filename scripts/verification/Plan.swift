@@ -11,8 +11,9 @@ enum Risk: String, CaseIterable {
       return [.ci, .verification]
     }
     if path.hasPrefix(".github/workflows/") { return [.ci, .updates] }
+    if path == "Tests/verification-window.py" { return [.verification, .tests] }
     if path == "scripts/verify" || path == "Tests/verify.py"
-      || path == "Tests/verification-runner.py" || path.hasPrefix(".agents/")
+      || path.hasPrefix("Tests/verification-") || path.hasPrefix(".agents/")
       || path.hasPrefix(".codex/")
     {
       return [.verification]
@@ -27,6 +28,11 @@ enum Risk: String, CaseIterable {
       return [.updates]
     }
     if path == "test.sh" || path.hasSuffix(".xctestplan") { return [.verification, .tests] }
+    if path.hasPrefix("Tests/Windows/") || path.hasPrefix("Tests/Automation/")
+      || path == "Tests/fixtures.sh" || path == "Tests/Fixtures.swift"
+    {
+      return [.tests]
+    }
     if path.hasPrefix("Diffside.xcodeproj/") || path == "build.sh" {
       return [.verification, .ui, .localization, .updates]
     }
@@ -57,7 +63,6 @@ enum Risk: String, CaseIterable {
       return [.ui, .scale]
     }
     if path.hasPrefix("Sources/") || path.hasPrefix("Resources/") || path == "Icon.swift"
-      || path.hasPrefix("Tests/Windows/") || path.hasPrefix("Tests/Automation/")
       || path.hasPrefix("Tests/Harness/") || path == "Tests/ImageFixture.swift"
       || path == "Tests/tour-shots.sh" || path == "Tests/image-demo.sh"
     {
@@ -73,9 +78,7 @@ enum Risk: String, CaseIterable {
       }
     }
     if path == "Packages/DiffsideCore/Package.swift" { return [.swift, .packaging] }
-    if path.hasPrefix("Tests/Headless/") || path.hasPrefix("Packages/DiffsideCore/Tests/")
-      || path == "Tests/fixtures.sh" || path == "Tests/Fixtures.swift"
-    {
+    if path.hasPrefix("Tests/Headless/") || path.hasPrefix("Packages/DiffsideCore/Tests/") {
       return [.swift]
     }
     if path == ".gitignore" || path.hasPrefix(".github/") { return [.verification] }
@@ -200,8 +203,11 @@ struct Plan: Encodable {
       "Compile the full plan and run python3 Tests/check-localizations.py",
       "Use the extraction command in CONTRIBUTING.md", "Writes .build/Xcode")
     add(
-      "windows", [.tests, .ui, .scale], "./test.sh windows", desktop,
+      "windows", [.tests, .ui, .scale], "./test.sh windows-en", desktop,
       "Activates the AppKit test host")
+    add(
+      "previews-ru", [.tests, .ui, .scale], "./test.sh previews-ru", desktop,
+      "Repeats the narrow image comparison in Russian. Saves private test attachments")
     add(
       "ui", [.tests, .ui, .scale], "./test.sh ui", desktop,
       "Drives the test app with mouse and keyboard")

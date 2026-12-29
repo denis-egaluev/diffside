@@ -5,32 +5,18 @@ import AppKit
 struct ImageTests {
   @Test("Difference and zoom labels distinguish original pixels from preview pixels")
   func imageLabels() throws {
-    func png(_ width: Int, red: UInt8) throws -> Data {
-      let height = width / 2
-      let bitmap = try #require(CGContext(
-        data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-        space: CGColorSpace(name: CGColorSpace.sRGB)!,
-        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-      bitmap.setFillColor(red: 0, green: 0, blue: 0, alpha: 1)
-      bitmap.fill(CGRect(x: 0, y: 0, width: width, height: height))
-      bitmap.setFillColor(red: CGFloat(red) / 255, green: 0, blue: 0, alpha: 1)
-      bitmap.fill(CGRect(x: 1, y: 1, width: 1, height: 1))
-      let image = try #require(bitmap.makeImage())
-      return try #require(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
-    }
-
-    let small = try png(640, red: 0)
-    let original = try PicturePair(before: small, after: png(640, red: 1))
+    let small = try Fixtures.pixelSample(640, red: 0)
+    let original = try PicturePair(before: small, after: Fixtures.pixelSample(640, red: 1))
     let pixel = try original.difference()
     try #require(!original.reduced && pixel.changed == 1 && pixel.total == 640 * 320)
     let identical = try PicturePair(before: small, after: small)
     let unchanged = try identical.difference()
 
-    let black = try png(4096, red: 0)
-    let previews = try PicturePair(before: black, after: png(4096, red: 1))
+    let black = try Fixtures.pixelSample(4096, red: 0)
+    let previews = try PicturePair(before: black, after: Fixtures.pixelSample(4096, red: 1))
     let match = try previews.difference()
     try #require(previews.reduced && match.changed == 0 && match.total == 2560 * 1280)
-    let visible = try PicturePair(before: black, after: png(4096, red: 255))
+    let visible = try PicturePair(before: black, after: Fixtures.pixelSample(4096, red: 255))
     let mark = try visible.difference()
     try #require(mark.changed > 0)
 

@@ -12,7 +12,7 @@ import unittest
 TOOL = str(Path(sys.argv.pop(1)).absolute())
 MODULES = Path(__file__).resolve().parents[1] / "scripts/verification"
 sys.path.insert(0, str(MODULES))
-from evidence import inspect_tests
+from evidence import inspect_tests, scale_metrics, screenshots
 from runner import reserve
 
 # No hooks in the production CLI for overriding commands, locks or desktop availability.
@@ -35,6 +35,8 @@ def results(bundle="DiffsideTests"):
         "IntegrationTests/configure()", "IntegrationTests/claude()", "IntegrationTests/codex()",
         "ReviewTests/discussionLifecycle()", "ReviewTests/agentReview()", "OnboardingTests/welcome()",
         "ImageTests/image()", "RangeCommentTests/range()", "FileRowTests/filter()",
+        "translations(table:)", "ImageTests/imageLabels()", "CoreTests/localReviewMarks()",
+        "CoreTests/incrementalReviewMarks()", "CoreTests/unverifiableLocalChanges()", "competingReplies()",
         "toolCatalog()", "reviewPages()", "subscriptions()", "pendingWindow()",
     ]
     cases = [{"nodeType": "Test Case", "result": "Passed", "nodeIdentifier": i} for i in ids]
@@ -42,6 +44,32 @@ def results(bundle="DiffsideTests"):
 
 
 class Evidence(unittest.TestCase):
+    def test_scale_requires_complete_navigation_and_no_blanks(self):
+        sample = ("total 999 p50 12 p95 17 max 28 ms, peak RSS 122 MiB\n"
+                  "Blank previews on selection 0\n"
+                  "Combined filters and scroll restoration passed. Peak app RSS 336 MiB\n")
+        self.assertEqual(scale_metrics(sample)["p95Ms"], 17)
+        for bad in (sample.replace("999", "99"), sample.replace("selection 0", "selection 1"), sample * 2):
+            with self.assertRaises(ValueError):
+                scale_metrics(bad)
+
+    def test_evidence_requires_the_correct_language_and_fresh_files(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            images = []
+            for name in ("Original", "Preview"):
+                (root / name).write_bytes(b"\x89PNG\r\n\x1a\n")
+                images.append({"exportedFileName": name, "suggestedHumanReadableName": f"labels-ru-{name}_0.png",
+                               "isAssociatedWithFailure": False})
+            (root / "manifest.json").write_text(json.dumps(
+                [{"testIdentifier": "WindowTests/previewEvidence()", "attachments": images}]))
+            self.assertEqual(set(screenshots(root, "ru")), {"Original", "Preview"})
+            with self.assertRaises(ValueError):
+                screenshots(root, "en")
+            (root / "Preview").unlink()
+            with self.assertRaises(ValueError):
+                screenshots(root, "ru")
+
     def test_require_the_suite_and_results(self):
         tree = results()
         self.assertEqual(inspect_tests("quick", tree)["status"], "passed")
@@ -154,7 +182,7 @@ class Execution(unittest.TestCase):
         with reserve(self.root / "fake-desktop.lock"):
             report = self.invoke("run", "--local", "--risk", "scale", "--risk", "ui", status=2)
         rows = {r["id"]: r for r in report["checks"]}
-        self.assertEqual(rows["quick"]["passedTests"], 16)
+        self.assertEqual(rows["quick"]["passedTests"], 22)
         self.assertEqual(rows["windows"]["detail"], "Desktop busy")
         self.assertEqual(rows["ui"]["status"], "blocked")
         self.assertEqual(rows["scale"]["status"], "blocked")

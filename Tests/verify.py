@@ -101,7 +101,7 @@ class Planner(Fixture):
         self.assertEqual(plan["paths"]["unstaged"], ["README.md"])
         self.assertCountEqual(plan["paths"]["untracked"], names)
         checks = [c["id"] for c in plan["checks"]]
-        self.assertEqual(checks, ["docs", "targets", "quick", "mcp", "windows", "ui", "visual", "scale", "release"])
+        self.assertEqual(checks, ["docs", "targets", "quick", "mcp", "windows", "previews-ru", "ui", "visual", "scale", "release"])
         self.assertTrue(all(c["requires"] and c["effects"] and c["reasons"] for c in plan["checks"]))
 
     def test_missing_base_keeps_local_obligations_visible(self):
@@ -141,7 +141,7 @@ class Planner(Fixture):
         self.write("test.sh")
         plan = self.verify("plan", "--local")
         self.assertEqual([c["id"] for c in plan["checks"]],
-                         ["targets", "verification", "quick", "windows", "ui", "release"])
+                         ["targets", "verification", "quick", "windows", "previews-ru", "ui", "release"])
         self.write("Sources/App/Sidebar.swift")
         ids = [c["id"] for c in self.verify("plan", "--local")["checks"]]
         self.assertIn("visual", ids)

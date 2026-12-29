@@ -81,11 +81,12 @@ func runScale() async {
     print("Background check on unchanged diff", Int(now() - polling), "ms, same editor revision")
     var times = [Double]()
     var instant = 0
+    var blank = 0
     for (n, i) in indices.prefix(full ? 1000 : 61).enumerated() where n > 0 {
       let started = now()
       m.select(i)
       if m.pending == nil { instant += 1 }
-      try expect(m.preview != nil, "blank view")
+      if m.preview == nil { blank += 1 }
       try await wait("file \(i)") { ready(i) }
       times.append(now() - started)
       try expect(
@@ -99,6 +100,8 @@ func runScale() async {
       if n == 60 || n % 250 == 0 { summary("sequential", times) }
     }
     summary("total", times)
+    print("Blank previews on selection", blank)
+    try expect(blank == 0, "blank view")
     print("cache hits", instant, "retained", m.cachedCount, m.cacheCost, "bytes")
     var jumps = [Double]()
     for k in 1...24 {

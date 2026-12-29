@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 
@@ -41,6 +42,20 @@ struct Fixtures {
 private final class BundleToken {}
 
 extension Fixtures {
+  static func pixelSample(_ width: Int, red: UInt8) throws -> Data {
+    let height = width / 2
+    let bitmap = try #require(CGContext(
+      data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    bitmap.setFillColor(red: 0, green: 0, blue: 0, alpha: 1)
+    bitmap.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    bitmap.setFillColor(red: CGFloat(red) / 255, green: 0, blue: 0, alpha: 1)
+    bitmap.fill(CGRect(x: 1, y: 1, width: 1, height: 1))
+    let image = try #require(bitmap.makeImage())
+    return try #require(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
+  }
+
   static var helper: URL {
     Bundle(for: BundleToken.self).bundleURL.deletingLastPathComponent()
       .appendingPathComponent("diffside-test-mcp")
