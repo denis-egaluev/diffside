@@ -3,6 +3,8 @@ import Foundation
 let usage = """
   Usage
   ./scripts/verify plan [--base REF | --local] [--risk NAME ...] [--json]
+  ./scripts/verify run [plan options] [--headless] [--timeout SECONDS]
+  ./scripts/verify report [--json]
   ./scripts/verify targets [--json]
   ./scripts/verify docs
   ./scripts/verify test
@@ -38,7 +40,10 @@ func run() throws -> Int32 {
     }
     return report.issues.isEmpty ? 0 : 1
   }
-  guard action == "plan" else { throw Problem(usage) }
+  if action == "_desktop" { return desktopAvailable() ? 0 : 2 }
+  guard action == "plan" || action == "_snapshot" || action == "_whitespace" else {
+    throw Problem(usage)
+  }
   var local = false
   var base: String?
   var machine = false
@@ -65,6 +70,14 @@ func run() throws -> Int32 {
     throw Problem("Run from the root of a Git worktree.")
   }
   let plan = try Plan(git: git, base: local ? nil : (base ?? "origin/main"), risks: risks)
+  if action == "_snapshot" {
+    try json(Snapshot(git: git, plan: plan))
+    return 0
+  }
+  if action == "_whitespace" {
+    try checkWhitespace(git: git, plan: plan)
+    return 0
+  }
   if machine { try json(plan) } else { plan.printSummary() }
   return plan.gaps.isEmpty ? 0 : 2
 }

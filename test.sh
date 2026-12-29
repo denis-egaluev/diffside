@@ -10,5 +10,8 @@ case "${1:-unit}" in
     all) ;;
     *) echo "Usage: $0 [unit|ci|windows|ui|all]" >&2; exit 2 ;;
 esac
+if [[ -n "${DIFFSIDE_RESULT_BUNDLE:-}" ]]; then
+    options+=(-resultBundlePath "$DIFFSIDE_RESULT_BUNDLE")
+fi
 exec xcodebuild test -project Diffside.xcodeproj "${options[@]}" \
     -destination "platform=macOS,arch=$(uname -m)" -derivedDataPath "$PWD/.build/Xcode"

@@ -1,7 +1,7 @@
 import Foundation
 
 enum Risk: String, CaseIterable {
-  case docs, verification, ci, swift, mcp, localization, ui, scale, packaging, updates
+  case docs, verification, ci, swift, mcp, localization, tests, ui, scale, packaging, updates
 
   // Path rules are a minimum. A caller can add risks, never remove inferred ones.
   static func inferred(from path: String) -> [Risk] {
@@ -11,7 +11,8 @@ enum Risk: String, CaseIterable {
       return [.ci, .verification]
     }
     if path.hasPrefix(".github/workflows/") { return [.ci, .updates] }
-    if path == "scripts/verify" || path == "Tests/verify.py" || path.hasPrefix(".agents/")
+    if path == "scripts/verify" || path == "Tests/verify.py"
+      || path == "Tests/verification-runner.py" || path.hasPrefix(".agents/")
       || path.hasPrefix(".codex/")
     {
       return [.verification]
@@ -25,9 +26,8 @@ enum Risk: String, CaseIterable {
     {
       return [.updates]
     }
-    if path.hasPrefix("Diffside.xcodeproj/") || path == "build.sh" || path == "test.sh"
-      || path.hasSuffix(".xctestplan")
-    {
+    if path == "test.sh" || path.hasSuffix(".xctestplan") { return [.verification, .tests] }
+    if path.hasPrefix("Diffside.xcodeproj/") || path == "build.sh" {
       return [.verification, .ui, .localization, .updates]
     }
     if path.hasPrefix("scripts/") || path == "install.sh" || path == "Tests/homebrew.sh"
@@ -45,12 +45,16 @@ enum Risk: String, CaseIterable {
       return [.localization, .ui]
     }
     if path.hasPrefix("Sources/Settings/") { return [.ui, .mcp] }
+    if path == "Tests/scale.sh" || path.hasPrefix("Tests/Harness/Scale")
+      || path.hasPrefix("Tests/Harness/Benchmark")
+    {
+      return [.scale]
+    }
     if [
       "Sources/Editor/", "Sources/Review/", "Sources/Images/", "Sources/App/Sidebar.swift",
-      "Sources/App/TabStrip.swift", "Sources/App/Workspace.swift", "Tests/Harness/Scale",
-      "Tests/Harness/Benchmark", "Tests/scale.sh",
+      "Sources/App/TabStrip.swift", "Sources/App/Workspace.swift",
     ].contains(where: path.hasPrefix) {
-      return [.scale]
+      return [.ui, .scale]
     }
     if path.hasPrefix("Sources/") || path.hasPrefix("Resources/") || path == "Icon.swift"
       || path.hasPrefix("Tests/Windows/") || path.hasPrefix("Tests/Automation/")
@@ -64,7 +68,7 @@ enum Risk: String, CaseIterable {
       case "ReviewStore.swift", "MCPClient.swift", "ReviewTarget.swift": return [.mcp]
       case "Patch.swift", "Repository.swift", "PreviewCache.swift", "ImageComparison.swift",
         "FileRow.swift", "TextMatch.swift":
-        return [.scale]
+        return [.ui, .scale]
       default: return [.swift]
       }
     }
@@ -160,7 +164,7 @@ struct Plan: Encodable {
 
   private static func select(_ reasons: [Risk: String]) -> [Check] {
     var result: [Check] = []
-    let swift: [Risk] = [.swift, .mcp, .localization, .ui, .scale, .updates]
+    let swift: [Risk] = [.swift, .mcp, .localization, .tests, .ui, .scale, .updates]
     let desktop = "Unlocked Mac, UI Automation permission and exclusive focus"
     let xcode = "Xcode 27.3+ and pinned packages"
     let product = "Replaces .build/Diffside.app"
@@ -195,11 +199,14 @@ struct Plan: Encodable {
       "localization", [.localization],
       "Compile the full plan and run python3 Tests/check-localizations.py",
       "Use the extraction command in CONTRIBUTING.md", "Writes .build/Xcode")
-    add("windows", [.ui, .scale], "./test.sh windows", desktop, "Activates the AppKit test host")
     add(
-      "ui", [.ui, .scale], "./test.sh ui", desktop, "Drives the test app with mouse and keyboard")
+      "windows", [.tests, .ui, .scale], "./test.sh windows", desktop,
+      "Activates the AppKit test host")
     add(
-      "visual", [.ui, .scale], "Inspect affected behavior in English and Russian at narrow widths",
+      "ui", [.tests, .ui, .scale], "./test.sh ui", desktop,
+      "Drives the test app with mouse and keyboard")
+    add(
+      "visual", [.ui], "Inspect affected behavior in English and Russian at narrow widths",
       "Synthetic examples in the test app",
       "Inspect focus, accessibility and clipping. Keep captures private")
     add(

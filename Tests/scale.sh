@@ -33,7 +33,9 @@ git init -q -b main "$repo"
 )
 ./build.sh scale
 log="$PWD/.build/scale.log"
-: > "$log"
-open -n -W --env FULL_RUN=1 --env NSUnbufferedIO=YES --stdout "$log" --stderr "$PWD/.build/scale.err" -a "$PWD/.build/Diffside.app" "$repo"
+# Keep the isolated driver in the caller's process group so cancellation and
+# timeout also stop the window before the release build replaces this bundle.
+FULL_RUN=1 NSUnbufferedIO=YES "$PWD/.build/Diffside.app/Contents/MacOS/DiffsideHarness" "$repo" \
+    > "$log" 2> "$PWD/.build/scale.err" || { cat "$log" >&2; exit 1; }
 cat "$log"
 test "$(tail -1 "$log")" = 'Scale checks passed'

@@ -10,12 +10,29 @@ Run these commands from a trusted Diffside checkout on macOS with Xcode 27.3 or 
 ./scripts/verify plan --base main --risk scale --json
 ```
 
-`plan` lists checks in order with reasons, prerequisites and side effects. Run the applicable commands yourself using [the build and test guide](../CONTRIBUTING.md#build-and-test). Planning never starts a build of Diffside, opens a window, fetches a ref, stages a file or publishes anything.
+`plan` lists checks in order with reasons, prerequisites and side effects. Use `run` with the same options or follow [the build and test guide](../CONTRIBUTING.md#build-and-test). Planning never starts a build of Diffside, opens a window, fetches a ref, stages a file or publishes anything.
 
 - The default base is the locally available `origin/main`. The planner finds the common ancestor and lists branch changes since that commit. It adds the index, unstaged changes and non-ignored untracked files separately. A rename contributes both paths. Opposing staged and unstaged edits still count.
 - Use `--base REF` to select a different local revision, including on a detached HEAD. Use `--local` only when deliberately excluding committed branch work. If history is missing or ambiguous, the planner reports a gap and still lists checks it can infer locally.
-- Repeat `--risk` to add concerns. The available names are `docs`, `verification`, `ci`, `swift`, `mcp`, `localization`, `ui`, `scale`, `packaging` and `updates`. Path rules give a minimum. Consider how a change affects callers, including changes to behavior with no UI files in the diff.
+- Repeat `--risk` to add concerns. The available names are `docs`, `verification`, `ci`, `swift`, `mcp`, `localization`, `tests`, `ui`, `scale`, `packaging` and `updates`. Use `tests` for the three automated test targets. Use `ui` when product behavior also needs visual review. Path rules give a minimum. Consider how a change affects callers, including changes to behavior with no UI files in the diff.
 - `--json` includes revision IDs, paths grouped by layer, checks and gaps. Treat filenames and reasons as local data. Never evaluate output as shell commands. Plans do not certify that a check ran. Replan after edits.
+
+## Run and inspect
+
+```sh
+./scripts/verify run --base origin/main --risk mcp
+./scripts/verify report
+./scripts/verify report --json
+```
+
+Only run in a trusted checkout. The runner executes repository code, including test scripts and Xcode build phases. It uses fixed command arguments for the check IDs in a fresh plan. Neither a saved report nor a filename can supply a command. An incomplete plan blocks execution. A clean comparison without requested risks is skipped.
+
+- Use `--headless` to leave the desktop alone. A locked or unavailable session or a competing verifier also blocks windowed steps. Quick still runs in parallel. Manual visual inspection stays blocked until you review the affected scenarios separately. Keep those observations with the review.
+- Runs take an exclusive checkout lock. Window checks share a per-user lock across worktrees. Competing runs report contention instead of interrupting another build. Direct script invocations bypass this coordination.
+- The default timeout is 1,200 seconds per check. Use `--timeout 600` to change it. Interruption stops the active command group and skips remaining work except release restoration. If a scale, CLT or universal build replaced the product, the runner attempts to restore the normal app even on failure. After a hard stop, check `report` for pending restoration and rerun in a trusted checkout.
+- Each Xcode test gets a new result bundle. The verifier checks the expected bundle, suites and protocol cases. Optional Codex and Claude Code registrations are reported separately. An explicit MCP check needs both. Compare protocol changes with [the MCP guide](mcp.md) yourself.
+- The runner checks the source snapshot between steps. A change stops further execution. `report` rechecks the base, HEAD, index, working files, verifier and toolchain without rerunning tests. A stale report cannot certify the checkout. This local record is editable, so rerun independent checks in CI for contributed changes.
+- Keep `.build/verification/` private. It holds the latest JSON report, relative log paths and up to three runs of logs and result bundles. These can contain local paths and test captures. Review any material before sharing it.
 
 ## What to verify
 
@@ -42,7 +59,7 @@ Use [the project boundaries](../AGENTS.md#boundaries) and [ownership map](../CON
 
 ## Troubleshooting
 
-- Exit 0 means the requested command completed without a reported gap. For a plan this includes a clean comparison. Exit 1 indicates findings. Exit 2 indicates an incomplete plan, unsupported input or invalid invocation. Check stderr for tool errors before consuming JSON.
+- Exit 0 means the requested command completed without a reported gap. A clean comparison gives an empty plan, and `run` reports it as skipped. Exit 1 indicates findings or a failed check. Exit 2 indicates a blocked, skipped, running or stale result, unsupported input or invalid invocation. Interrupted runs return 130. Check stderr for tool errors before consuming JSON.
 - If a ref is missing, verify the intended base and available history. If a file is unclassified, inspect it and add any relevant risks. Document the gap until the path rules cover it.
 - For unexpected target membership, check the owning folder, exceptions, explicit compile entries and CLT selector. Update the verifier and its fixtures together when the project layout changes.
 - Run commands sharing `.build` in sequence. Keep windowed runs exclusive across worktrees. If the desktop is busy or locked, finish feasible headless checks and report the blocked scenarios. Never infer a visual pass from Quick or from a successful build.

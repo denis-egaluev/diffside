@@ -19,7 +19,7 @@ Diffside is a native macOS 15+ review app and a local MCP server, both written i
 
 ## Check the change
 
-Use `./scripts/verify plan --base origin/main` to preview checks for the branch and local edits, or `--local` for pending edits only. Add risks the paths miss, e.g. `--risk scale`. A plan runs no tests. Add a regression test for bug fixes when practical. Run checks in sequence because they share `.build`.
+Preview checks with `./scripts/verify plan --base origin/main` or `--local` for pending edits only. Add risks the paths miss, e.g. `--risk scale`. Use `./scripts/verify run` with the same scope in a trusted checkout, then `./scripts/verify report`. Use `--headless` when the desktop is busy. Report blocked and manual checks. Add regression tests for fixes. Run checks in sequence because they share `.build`.
 
 | Change | Checks |
 | --- | --- |

@@ -137,6 +137,16 @@ class Planner(Fixture):
         self.assertIn("Symbolic link", plan["gaps"][0])
         self.assertEqual(["Sources/link.swift"], plan["paths"]["untracked"])
 
+    def test_test_runner_exercises_all_test_targets_without_visual_signoff(self):
+        self.write("test.sh")
+        plan = self.verify("plan", "--local")
+        self.assertEqual([c["id"] for c in plan["checks"]],
+                         ["targets", "verification", "quick", "windows", "ui", "release"])
+        self.write("Sources/App/Sidebar.swift")
+        ids = [c["id"] for c in self.verify("plan", "--local")["checks"]]
+        self.assertIn("visual", ids)
+        self.assertEqual(ids.count("windows"), 1)
+
     def test_compares_from_common_ancestor(self):
         start = self.git("rev-parse", "HEAD").decode().strip()
         self.git("switch", "-qc", "upstream")
