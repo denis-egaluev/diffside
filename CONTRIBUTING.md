@@ -88,6 +88,22 @@ swift Icon.swift .build/AppIcon.iconset
 iconutil -c icns .build/AppIcon.iconset -o Resources/AppIcon.icns
 ```
 
+## Work with a Codex team
+
+Open a trusted checkout in a fresh local Codex session. [Project roles](.codex/agents) use the client's [native delegation](https://learn.chatgpt.com/docs/agent-configuration/subagents). The main conversation owns the result and can bring in specialists for independent parts of a change. Ordinary work needs no team setup. To ask for a team directly, try the [team skill](.agents/skills/diffside-team/SKILL.md).
+
+> $diffside-team Investigate wrong previews after rapid tab switches. Can we reproduce it, and does the faster path still show the right file?
+
+> Review the MCP change independently. Can a private draft appear in a subscription? Keep the review local.
+
+The lead decides who can make progress independently and resolves conflicting findings against the actual change. Coordinate builds within each checkout and window use across checkouts. When the optional verifier is present, its plan and current report can be shared by the team. The [normal checks](#build-and-test) work without it.
+
+Roles inherit the session's permissions. A reviewer works without edits by instruction. Choose a read-only parent session to enforce that filesystem boundary. If the client cannot delegate, work directly and disclose any missing independent assessment. No service, scheduled job or change to your global configuration is needed.
+
+### Test the roles
+
+Run `python3 -I -B Tests/verification-agents.py` with Python 3.11 or later for the same offline check as CI. With Codex CLI installed, add `--discover` to check role discovery with a temporary home. The optional `--live` mode also uses the signed-in CLI and model quota for four synthetic requests. It registers temporary copies for those calls, with unique markers in the role instructions to detect fallback to generic agents. It checks a small question, a privacy change with missing evidence, a draft disclosure and a navigation trade-off. This smoke test can vary with the model and CLI version. CI never calls a model.
+
 ## Send a pull request
 
 Target `main`. Explain the problem, what changed, and how you tested it. Add a regression test for a bug when practical. For UI work, include a screenshot or short recording using sample data. Keep unrelated changes separate.
