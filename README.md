@@ -67,6 +67,8 @@ Open a repository with **⌘O**. Choose a base and a branch, or review local wor
 | Keep your place | Mark a file reviewed and move on with **⇧V**. Choose **Unreviewed** to see what’s left. |
 | Compare images | Put images side by side, highlight changed pixels or drag the divider. Click a point or draw a rectangle to comment. |
 
+In both [light](docs/images/reviewed-files-light.png) and [dark](docs/images/reviewed-files-dark.png) mode, the sidebar dims each reviewed file’s icon and shows its name, line counts and checkmark in gray.
+
 In the same comparison, saving a local file without changing its contents keeps the **Reviewed** checkmark. After a refresh, an edit clears the checkmark and restoring the reviewed contents brings it back. If Diffside can’t verify a file, for example because it exceeds the size limit, it stays unreviewed.
 
 Click the filter button next to file search or open **Compare → File Filters**. **Unreviewed** includes two groups. **[Changed Since Review](docs/images/changed-since-review-en.png)** shows files edited since you last marked them reviewed, with or without comments. **No Review History** shows files without a saved mark in this comparison.
