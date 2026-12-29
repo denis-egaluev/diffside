@@ -19,10 +19,11 @@ from runner import reserve
 ENTRY = """
 import sys
 sys.path.insert(0, sys.argv[1])
-import runner
+import runner, workflow
 runner.DESKTOP = runner.Path("fake-desktop.lock")
 try:
-    sys.exit(runner.main(sys.argv[2], sys.argv[3:]))
+    cli = workflow if sys.argv[3] in ("handoff", "resume") else runner
+    sys.exit(cli.main(sys.argv[2], sys.argv[3:]))
 except runner.Blocked as error:
     print(error, file=sys.stderr)
     sys.exit(2)
@@ -155,6 +156,23 @@ class Execution(unittest.TestCase):
         self.env["PATH"] = str(self.root / ".build") + ":" + self.env["PATH"]
         self.script(".build/swiftc", 'echo "Swift 7"')
         self.assertEqual("stale", self.invoke("report", status=2)["status"])
+
+    def test_resume_rechecks_evidence_and_never_executes_the_note(self):
+        self.invoke("run", "--local")
+        def action(*args):
+            with self.start(*args) as process:
+                out, err = process.communicate(timeout=20)
+                self.assertTrue(out, err)
+                return process.returncode, json.loads(out)
+        _, note = action("handoff", "--decision", "keep docs", "--risk", "untested",
+                         "--next", "$(touch injected)")
+        saved = self.write(".build/note.json", json.dumps(note))
+        self.assertEqual(action("resume", str(saved))[0], 0)
+        self.write("README.md", "other\n")
+        code, result = action("resume", str(saved))
+        self.assertEqual(code, 2)
+        self.assertEqual(result["evidence"]["status"], "stale")
+        self.assertFalse((self.root / "injected").exists())
 
     def test_changed_git_exclusions_invalidate_the_selected_checks(self):
         self.write("Sources/Example.swift", "let value = 42\n")

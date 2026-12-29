@@ -8,24 +8,23 @@ fi
 if [[ ${1:-} == run || ${1:-} == report ]]; then
     exec python3 -I -B scripts/verification/runner.py "$@"
 fi
+case "${1:-}" in
+    drift|handoff|resume|queue)
+        exec python3 -I -B scripts/verification/workflow.py "$@" ;;
+esac
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/diffside-verify.XXXXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
 /bin/bash scripts/verification/compile.sh "$scratch/verify"
 
 case "${1:-}" in
     targets)
-        source scripts/clt-sources.sh
-        {
-            printf 'DiffsideCore\0%s\0' "${core_sources[@]}"
-            printf 'DiffsideReview\0%s\0' "${review_sources[@]}"
-            printf 'Diffside\0%s\0' "${app_sources[@]}"
-            printf 'diffside-mcp\0%s\0' "${mcp_sources[@]}"
-        } | "$scratch/verify" "$@"
+        /bin/bash scripts/verification/inventory.sh | "$scratch/verify" "$@"
         ;;
     test)
         [[ $# == 1 ]] || { echo "Usage: ./scripts/verify test" >&2; exit 2; }
         python3 -I -B Tests/verify.py "$scratch/verify"
         python3 -I -B Tests/verification-runner.py "$scratch/verify"
+        python3 -I -B Tests/verification-workflow.py "$scratch/verify"
         ;;
     *) "$scratch/verify" "$@" ;;
 esac

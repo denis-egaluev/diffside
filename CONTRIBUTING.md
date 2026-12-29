@@ -20,6 +20,7 @@ Start with `./scripts/verify plan --base origin/main` for a branch or `./scripts
 | --- | --- |
 | `./scripts/verify run` | Replan and run the applicable checks in a trusted checkout. Use the same base and risks as for the preview. Add `--headless` to avoid taking focus. |
 | `./scripts/verify report` | Recheck the latest result against current inputs. Add `--json` for machine-readable evidence. |
+| `./scripts/verify drift` | Check guidance, enabled test plans, source membership and skill references without launching the app. See [independent checks and handoffs](docs/workflows.md). |
 | `./scripts/verify targets` | Check source membership in Xcode and the Command Line Tools build. |
 | `./scripts/verify docs` | Check local documentation links, anchors and paths in the project guide. |
 | `./scripts/verify test` | Exercise the verifier on disposable repositories and synthetic projects. |

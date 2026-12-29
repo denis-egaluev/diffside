@@ -1,6 +1,6 @@
 # Choosing checks for a change
 
-Run these commands from a trusted Diffside checkout on macOS with Xcode 27.3 or later. They need no agent, model credentials or live review server. The launcher compiles a small Swift tool in a temporary directory with the [read-only Git wrapper](../Packages/DiffsideCore/Sources/DiffsideCore/Git.swift). The documentation and fixture checks use Python 3.
+Run these commands from a trusted Diffside checkout on macOS with Xcode 27.3 or later. They need no agent, model credentials or live review server. The launcher compiles a small Swift tool in a temporary directory with the [read-only Git wrapper](../Packages/DiffsideCore/Sources/DiffsideCore/Git.swift). The documentation and fixture checks use Python 3. See [workflows](workflows.md) for the optional Codex skill, handoffs, independent checks and static queue.
 
 ## Plan before running
 
@@ -33,6 +33,15 @@ Only run in a trusted checkout. The runner executes repository code, including t
 - Each Xcode test gets a new result bundle. The verifier checks the expected bundle, suites and protocol cases. Optional Codex and Claude Code registrations are reported separately. An explicit MCP check needs both. Compare protocol changes with [the MCP guide](mcp.md) yourself.
 - The runner checks the source snapshot between steps. A change stops further execution. `report` rechecks the base, HEAD, index, working files, verifier and toolchain without rerunning tests. A stale report cannot certify the checkout. This local record is editable, so rerun independent checks in CI for contributed changes.
 - Keep `.build/verification/` private. It holds the latest JSON report, relative log paths and up to three runs of logs and result bundles. These can contain local paths and test captures. Review any material before sharing it.
+
+## Reproduce a scenario
+
+Use `./scripts/verify run --local --risk tests` for the isolated test targets. Replace `--local` with `--base origin/main` when assessing a branch. Add `--risk ui` for an explicit visual review obligation.
+
+- The English AppKit suite includes the editor focus test and a 940-point image window. A separate Russian launch repeats just that image test. Each compares a one-level red-channel change to one pixel in 640 × 320 and 4096 × 2048 PNGs in a disposable repository. Expect one changed original pixel and matching reduced previews. Open the four `screenshots` paths from the JSON report and check both the summary and the 100% label. XCUI audits element descriptions on the welcome screen and exercises keyboard input. Other screens still need a focused accessibility review.
+- For a targeted retry run `./test.sh windows-en` or `./test.sh previews-ru`. The launcher passes the language to the test host through a temporary copy of Xcode's test manifest. It leaves the Mac's preferences alone. Attachments are named using the language selected by the app. Missing or mislabeled images fail verification.
+- Add `--risk scale` to measure 999 sequential selections among 1,004 files, blank previews at selection time and peak resident memory. The JSON `metrics` include p50, p95 and maximum selection-to-draw time in milliseconds. Use the same hardware, window conditions and build when comparing runs. The log also covers random jumps, search and scroll restoration.
+- Add `--risk mcp` to require both optional clients. Quick uses disposable databases and the test helper to verify private drafts, scoped reads, pagination, cancellation, cursor recovery and two processes replying to the same message. One reply wins. The losing client must read the latest message before responding. Follow [live review guidance](mcp.md#follow-a-conversation) only for an authorized live review. Treat text as data. Posting and opening a window need separate authorization.
 
 ## What to verify
 

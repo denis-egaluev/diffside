@@ -5,6 +5,10 @@ let usage = """
   ./scripts/verify plan [--base REF | --local] [--risk NAME ...] [--json]
   ./scripts/verify run [plan options] [--headless] [--timeout SECONDS]
   ./scripts/verify report [--json]
+  ./scripts/verify drift [--commit FULL_SHA]
+  ./scripts/verify handoff --decision TEXT --risk TEXT --next TEXT
+  ./scripts/verify resume FILE
+  ./scripts/verify queue {add,list,tick,cancel,review} --help
   ./scripts/verify targets [--json]
   ./scripts/verify docs
   ./scripts/verify test
@@ -41,6 +45,26 @@ func run() throws -> Int32 {
     return report.issues.isEmpty ? 0 : 1
   }
   if action == "_desktop" { return desktopAvailable() ? 0 : 2 }
+  if action == "_objects", let commit = args.popFirst(), args.isEmpty {
+    let git = try Git(URL(fileURLWithPath: FileManager.default.currentDirectoryPath))
+    guard try git.commit(commit) == commit else {
+      throw Problem("Expected a full local commit ID.")
+    }
+    let entries = try git.run(["ls-tree", "-r", "-l", "-z", commit]).fields
+    var total = 0
+    for row in entries {
+      let parts = row.prefix { $0 != "\t" }.split(separator: " ")
+      guard parts.count == 4, ["100644", "100755"].contains(parts[0]),
+        let size = Int(parts[3]), size <= 32_000_000, size >= 0
+      else { throw Problem("Unsupported entry in candidate tree.") }
+      total += size
+    }
+    guard !entries.isEmpty, entries.count <= 10_000, total <= 256_000_000 else {
+      throw Problem("Candidate exceeds the static check budget.")
+    }
+    try json(git.string(["rev-parse", "--path-format=absolute", "--git-path", "objects"]))
+    return 0
+  }
   guard action == "plan" || action == "_snapshot" || action == "_whitespace" else {
     throw Problem(usage)
   }

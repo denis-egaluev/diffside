@@ -5,6 +5,7 @@ Diffside is a native macOS 15+ review app and a local MCP server, both written i
 ## Where to start
 
 - See [project layout and ownership](CONTRIBUTING.md#project-layout) and [verification scenarios and troubleshooting](docs/verification.md).
+- See [handoffs and independent checks](docs/workflows.md) for resuming a task or inspecting an untrusted commit.
 - Review state and navigation live in `Sources/Review/Review.swift` and `Sources/Review/ReviewTabs.swift`. For rendering, start with `Sources/Editor/CodeView.swift` or `Sources/Images/ImageReview.swift`. Preserve the selected file per tab and scroll position per file. Discard stale asynchronous results after a switch.
 - Git, patch parsing, image comparison, caching and persistence are shared in `Packages/DiffsideCore/Sources/DiffsideCore/`. Keep Git and image processing off the main thread. Preserve size limits and lazy loading for large comparisons.
 - MCP tools live in `MCP/main.swift`, live updates in `MCP/Subscriptions.swift`, and client setup in `Sources/Settings/Integrations.swift`. Keep [tool documentation](docs/mcp.md) in sync. Cover subscription changes in `Tests/Headless/SubscriptionTests.swift`.
