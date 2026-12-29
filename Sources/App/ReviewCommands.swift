@@ -24,6 +24,9 @@ struct ReviewCommands: Commands {
         let label = [version, channel].compactMap { $0 }.joined(separator: " ")
         NSApp.orderFrontStandardAboutPanel(options: [.applicationVersion: label])
       }
+      #if DIFFSIDE_SPARKLE
+        CheckForUpdates()
+      #endif
     }
     CommandGroup(after: .newItem) {
       if !m.showingWelcome {

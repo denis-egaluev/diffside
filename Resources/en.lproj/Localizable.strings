@@ -317,6 +317,10 @@
 "Найти установленные приложения и проверить настройки MCP" = "Find installed clients and check their MCP settings";
 "Время запроса показывает, когда клиент обращался к Diffside. Оно не подтверждает, что агент прочитал комментарий. После обновления Diffside перезапустите клиент." = "The timestamp shows when the client last contacted Diffside. It doesn’t tell you whether your agent read a comment. Restart the client after updating Diffside.";
 "О приложении Diffside" = "About Diffside";
+"Проверить наличие обновлений…" = "Check for Updates…";
+"Автоматически проверять обновления Diffside" = "Automatically check for Diffside updates";
+"Обновления приложения" = "App Updates";
+"Diffside проверяет новые версии на GitHub. Для установки потребуется ваше подтверждение." = "Diffside checks GitHub for new versions. You’ll be asked before installing an update.";
 "Доступ к проектам" = "Project Access";
 "Клиент сможет читать опубликованные обсуждения во всех ваших проектах, включая пути к файлам и фрагменты кода. Черновики через MCP недоступны." = "This client can read published threads across all your projects, including file paths and code snippets. Drafts are never shared through MCP.";
 "Клиент также сможет открывать сравнения, начинать обсуждения и отвечать в них." = "It can also open comparisons, start threads, and reply.";

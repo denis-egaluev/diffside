@@ -16,6 +16,11 @@
       "kind": "local",
       "path": "Packages/DiffsideCore",
     },
+    {
+      "kind": "remote",
+      "repository": "https://github.com/sparkle-project/Sparkle",
+      "version": { "version": "2.11.1" },
+    },
   ],
   "files": [
     {
@@ -146,6 +151,7 @@
         "DiffsideHarness/resources",
       ],
     },
+    { "path": "Sparkle-LICENSE.txt", "target-membership": [ "Diffside/resources" ] },
     { "path": "Info.plist", "index": true },
     { "path": "Icon.swift", "index": true },
     { "path": "build.sh", "index": true },
@@ -200,6 +206,11 @@
       ],
       "package-product-members": [
         {
+          "package": "Sparkle",
+          "product-name": "Sparkle",
+          "build-phase": { "build-phase": "frameworks" },
+        },
+        {
           "package": "DiffsideCore",
           "product-name": "DiffsideCore",
           "build-phase": { "build-phase": "frameworks" },
@@ -212,6 +223,7 @@
       ],
       "build-settings": {
         "DIFFSIDE_URL_SCHEME": "diffside",
+        "SWIFT_ACTIVE_COMPILATION_CONDITIONS": "$(inherited) $(DIFFSIDE_UPDATES)",
         "ENABLE_DEBUG_DYLIB[config=Debug]": "YES",
         "GENERATE_INFOPLIST_FILE": "NO",
         "INFOPLIST_FILE": "Info.plist",

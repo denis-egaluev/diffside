@@ -7,8 +7,17 @@
   <key>CFBundleName</key><string>Diffside</string>
   <key>CFBundleDisplayName</key><string>Diffside</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.2.0</string>
-  <key>CFBundleVersion</key><string>42</string>
+  <key>CFBundleShortVersionString</key><string>0.3.0</string>
+  <key>CFBundleVersion</key><string>43</string>
+  <key>SUFeedURL</key><string>https://github.com/denis-egaluev/diffside/releases/latest/download/appcast.xml</string>
+  <key>SUPublicEDKey</key><string>zl47jVbVQ6kz3o5VqAxsHq+avwpQoNCR+Bg1BvQjhys=</string>
+  <key>SUEnableAutomaticChecks</key><false/>
+  <key>SUAllowsAutomaticUpdates</key><false/>
+  <key>SUAllowsPackageUpdates</key><false/>
+  <key>SUVerifyUpdateBeforeExtraction</key><true/>
+  <key>SURequireSignedFeed</key><true/>
+  <key>SURequireFeedBundleIdentifier</key><true/>
+  <key>SUSignedFeedFailureExpirationInterval</key><integer>0</integer>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>LSMinimumSystemVersion</key><string>15.0</string>
   <key>NSHighResolutionCapable</key><true/>

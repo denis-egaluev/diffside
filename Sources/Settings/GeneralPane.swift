@@ -30,6 +30,9 @@ struct GeneralPane: View {
         )
         .font(.callout).foregroundStyle(.secondary)
       }
+      #if DIFFSIDE_SPARKLE
+        UpdateSettings()
+      #endif
       if let reviewer {
         Section("Профиль Git") {
           ReviewerSettings(profile: reviewer).id(reviewer.identity)
@@ -41,7 +44,11 @@ struct GeneralPane: View {
       }
     }
     .formStyle(.grouped)
-    .frame(width: 510, height: reviewer == nil ? 371 : 470)
+    #if DIFFSIDE_SPARKLE
+      .frame(width: 510, height: reviewer == nil ? 490 : 589)
+    #else
+      .frame(width: 510, height: reviewer == nil ? 371 : 470)
+    #endif
   }
 }
 

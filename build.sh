@@ -8,7 +8,7 @@ configuration=Release
 options=(ONLY_ACTIVE_ARCH=YES)
 case "$mode" in
     release) ;;
-    universal) options=(ONLY_ACTIVE_ARCH=NO 'ARCHS=arm64 x86_64') ;;
+    universal) options=(ONLY_ACTIVE_ARCH=NO 'ARCHS=arm64 x86_64' DIFFSIDE_UPDATES=DIFFSIDE_SPARKLE) ;;
     ui-test|tour-shots|scale|benchmark)
         scheme=DiffsideHarness
         case "$mode" in

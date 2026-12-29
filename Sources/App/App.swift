@@ -18,6 +18,9 @@ final class Delegate: NSObject, NSApplicationDelegate {
   func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool { true }
   func applicationDidFinishLaunching(_ notification: Notification) {
     NSApp.activate()
+    #if DIFFSIDE_SPARKLE
+      AppUpdates.shared.start()
+    #endif
     #if UI_TEST
       Task { await runTestDriver() }
     #endif
