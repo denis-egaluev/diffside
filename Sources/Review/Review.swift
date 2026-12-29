@@ -59,6 +59,7 @@ final class Review: Identifiable {
   var repo: Repository?
   var diff: Comparison? {
     didSet {
+      updateSearch()
       indexByPath.removeAll(keepingCapacity: true)
       if let diff {
         for (index, change) in diff.files.enumerated() { indexByPath[change.path] = index }
@@ -129,39 +130,64 @@ final class Review: Identifiable {
   private(set) var scope = Scope.all
   var includesCommits: Bool { scope != .local }
   var includesLocal: Bool { scope != .branch && commit.isEmpty && target == "HEAD" }
-  var canToggleCommits: Bool { includesLocal && repo?.info.head.isEmpty == false }
-  var canToggleLocal: Bool { includesCommits && target == "HEAD" }
+  // The comparison source and the visible subset of its files are independent.
+  var canChooseScope: Bool {
+    target == "HEAD" && commit.isEmpty && repo?.info.head.isEmpty == false
+  }
+  var hasSourceFilter: Bool { canChooseScope && scope != .all }
+  var hasFileFilters: Bool { reviewFilter != .all }
 
-  // A single commit, a different branch or an unborn HEAD restricts the available sources.
-  var hasSourceFilter: Bool {
-    scope != .all && target == "HEAD" && commit.isEmpty && repo?.info.head.isEmpty == false
-  }
-  var hasFileFilters: Bool { hasSourceFilter || reviewFilter != .all }
+  func resetFileFilters() { reviewFilter = .all }
 
-  func resetFileFilters() {
-    guard hasSourceFilter else { reviewFilter = .all; return }
-    switchScope(.all, clearReviewFilter: true)
+  func setScope(_ value: Scope) {
+    guard !busy, canChooseScope, scope != value else { return }
+    discussions.afterSaving { [self] in
+      scope = value
+      compare(keep: true)
+    }
   }
 
-  func setCommits(_ enabled: Bool) {
-    guard canToggleCommits, enabled != includesCommits else { return }
-    switchScope(enabled ? .all : .local)
-  }
-  func setLocal(_ enabled: Bool) {
-    guard canToggleLocal, enabled != includesLocal else { return }
-    switchScope(enabled ? .all : .branch)
-  }
   var target = "HEAD"
   var base = ""
   var commit = ""
   var filter = "" {
     didSet {
       if filter != oldValue {
+        updateSearch()
         foldedSearchResults.removeAll()
         rebuildList()
       }
     }
   }
+  private var searchMatches: IndexSet?
+  private func updateSearch() {
+    let list = files
+    let query = filter
+    searchMatches = query.isEmpty ? nil : IndexSet(list.indices.filter {
+      list[$0].path.localizedCaseInsensitiveContains(query)
+    })
+  }
+
+  // Count matches before folding folders. The progress bar still covers the full comparison.
+  func count(for choice: FileReviewFilter) -> Int {
+    let total = searchMatches?.count ?? files.count
+    if choice == .all { return total }
+    let done = searchMatches.map { reviewed.intersection($0).count } ?? reviewed.count
+    if choice == .unreviewed { return total - done }
+    let changed = searchMatches.map { changedSinceReview.intersection($0).count } ?? changedSinceReview.count
+    return choice == .changed ? changed : total - done - changed
+  }
+
+  func chooseReviewFilter(_ value: FileReviewFilter) {
+    guard value != reviewFilter else { return }
+    reviewFilter = value
+    if let first = visible.first, let selected = requestedFile, !visible.contains(selected),
+      selectedFolder == nil
+    {
+      select(first)
+    }
+  }
+
   var ignore = false
   var reviewFilter = FileReviewFilter.all {
     didSet {
@@ -549,7 +575,7 @@ final class Review: Identifiable {
       let removed = Set(previous.files.map(\.path)).subtracting(result.files.map(\.path)).count
       reportUpdate(
         changed + removed == 0
-          ? String(localized: "История Git обновлена") : String(localized: "Изменено файлов с прошлой проверки · \(changed + removed)"))
+          ? String(localized: "История Git обновлена") : String(localized: "Изменено с прошлого обновления · \(changed + removed)"))
       rememberPosition()
       let position = readingPosition
       let folder = selectedFolder
@@ -592,16 +618,6 @@ final class Review: Identifiable {
   func ref(_ id: String) -> String {
     if id == "HEAD" { return repo?.info.branch ?? "HEAD" }
     return repo?.info.refs.first { $0.ref == id }?.name ?? id
-  }
-  private func switchScope(_ value: Scope, clearReviewFilter: Bool = false) {
-    guard repo != nil else { return }
-    discussions.afterSaving { [self] in
-      if clearReviewFilter { reviewFilter = .all }
-      scope = value
-      commit = ""
-      if value != .branch { target = "HEAD" }
-      compare(keep: true)
-    }
   }
 
   func chooseRef(_ value: String, for which: RefKind) {
@@ -950,7 +966,7 @@ final class Review: Identifiable {
   func rebuildList() {
     preparedArea.removeAll()
     rows = FileRow.build(
-      paths: files.map(\.path), tree: prefs.tree, filter: filter, reviewed: reviewed,
+      paths: files.map(\.path), tree: prefs.tree, matches: searchMatches, reviewed: reviewed,
       changed: changedSinceReview, reviewFilter: reviewFilter,
       folded: filter.isEmpty ? folded : foldedSearchResults)
     if selectedFolder != nil && selectedFolderRow == nil { selectedFolder = nil }

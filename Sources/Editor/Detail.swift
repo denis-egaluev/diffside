@@ -58,9 +58,9 @@ struct Detail: View {
             if m.ignore {
               Button("Сравнить с учётом пробелов", action: m.toggleWhitespace)
             } else if m.scope == .local {
-              if m.canToggleCommits { Button("Показать коммиты ветки") { m.setCommits(true) } }
+              if m.canChooseScope { Button("Показать коммиты ветки") { m.setScope(.all) } }
             } else if m.hasSourceFilter {
-              Button("Показать локальные изменения") { m.setLocal(true) }
+              Button("Показать локальные изменения") { m.setScope(.all) }
             } else {
               Button("Выбрать ветку") { m.showBranch = .target }
             }

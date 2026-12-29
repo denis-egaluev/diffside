@@ -39,7 +39,7 @@ struct DraftNavigationTests {
     case .target: tab.chooseRef(before.scope.base, for: .target)
     case .base: tab.chooseRef("HEAD", for: .base)
     case .whitespace: tab.setIgnoreWhitespace(true)
-    case .scope: tab.setLocal(false)
+    case .scope: tab.setScope(.branch)
     case .newTab: tabs.newTab(path)
     case .existingTab: tabs.activate(other)
     }

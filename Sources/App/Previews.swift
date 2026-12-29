@@ -6,7 +6,7 @@
   #Preview("File filters · English") {
     FileFilters(m: Review())
       .environment(\.locale, Locale(identifier: "en"))
-      .frame(width: 280).padding()
+      .frame(width: 298).padding()
   }
 
   #Preview("Review · Russian") {

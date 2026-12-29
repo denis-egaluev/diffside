@@ -28,20 +28,28 @@ struct ReviewToolbar: ToolbarContent {
         .help("Открыть репозиторий…  ⌘O")
     }
     ToolbarItem(placement: .principal) {
-      if m.repo != nil {
-        if m.scope == .local {
-          Label("HEAD  ←  Рабочая папка", systemImage: "folder")
-            .labelStyle(.titleAndIcon)
-            .padding(.horizontal, 12)
-        } else {
-          HStack(spacing: 2) {
+      if let repo = m.repo {
+        let unborn = repo.info.head.isEmpty && m.target == "HEAD"
+        HStack(spacing: 2) {
+          if unborn {
+            Label("Рабочая папка", systemImage: "folder")
+              .labelStyle(.titleAndIcon).padding(.horizontal, 8)
+              .help("В репозитории пока нет коммитов")
+          } else if m.scope == .local {
+            Label("HEAD ← Рабочая папка", systemImage: "folder")
+              .labelStyle(.titleAndIcon).padding(.horizontal, 8)
+          } else {
             RefButton(m: m, which: .base, title: m.ref(m.base))
             Image(systemName: "arrow.left").imageScale(.small).foregroundStyle(.secondary)
               .accessibilityHidden(true)
             RefButton(m: m, which: .target, title: m.ref(m.target))
-          }.font(.system(size: 12.5, weight: .medium)).padding(.horizontal, 5)
-            .accessibilityElement(children: .contain)
-        }
+          }
+          if !unborn {
+            Divider().frame(height: 14)
+            SourcePicker(m: m)
+          }
+        }.font(.system(size: 12.5, weight: .medium))
+          .accessibilityElement(children: .contain)
       }
     }
     ToolbarItem(placement: .primaryAction) {
@@ -107,6 +115,110 @@ struct ReviewToolbar: ToolbarContent {
   }
 }
 
+private extension Scope {
+  var sourceTitle: String {
+    switch self {
+    case .all: String(localized: "Коммиты и локальные правки")
+    case .branch: String(localized: "Только коммиты ветки")
+    case .local: String(localized: "Только локальные правки")
+    }
+  }
+
+  var compactSourceTitle: String {
+    switch self {
+    case .all: String(localized: "Все изменения")
+    case .branch: String(localized: "Коммиты ветки")
+    case .local: String(localized: "Локальные изменения")
+    }
+  }
+}
+
+@MainActor @ViewBuilder
+func comparisonSources(_ m: Review) -> some View {
+  if !m.commit.isEmpty {
+    Button("Все коммиты") { m.chooseRef("", for: .commit) }
+  } else if m.canChooseScope {
+    Picker("Состав сравнения", selection: Binding(get: { m.scope }, set: m.setScope)) {
+      Text(Scope.all.sourceTitle).tag(Scope.all)
+      Text(Scope.branch.sourceTitle).tag(Scope.branch)
+      Text(Scope.local.sourceTitle).tag(Scope.local)
+    }.pickerStyle(.inline)
+  }
+}
+
+private struct SourcePicker: View {
+  let m: Review
+  @State private var anchor = MenuAnchor.Position()
+  @State private var presented = false
+
+  var body: some View {
+    if !m.commit.isEmpty {
+      menu(String(localized: "Коммит \(String(m.commit.prefix(8)))"))
+    } else if m.canChooseScope {
+      menu(m.scope.compactSourceTitle)
+    } else {
+      Text(Scope.branch.compactSourceTitle).foregroundStyle(.secondary).fixedSize()
+        .padding(.horizontal, 8)
+        .help("Чтобы увидеть локальные изменения, выберите текущую ветку (HEAD)")
+    }
+  }
+
+  private func menu(_ title: String) -> some View {
+    Button {
+      guard let view = anchor.view, view.window != nil else { return }
+      let menu = NSHostingMenu(rootView: comparisonSources(m).labelsHidden())
+      presented = true
+      defer { presented = false }
+      let bottom = view.isFlipped ? view.bounds.maxY + 7 : view.bounds.minY - 7
+      menu.popUp(positioning: nil, at: NSPoint(x: view.bounds.minX, y: bottom), in: view)
+    } label: {
+      HStack(spacing: 5) {
+        Text(title)
+        Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+          .foregroundStyle(.secondary)
+      }
+      .fixedSize()
+      .modifier(ComparisonLabel(active: presented))
+      .background { MenuAnchor(position: anchor).allowsHitTesting(false) }
+    }
+    .buttonStyle(.plain)
+    .disabled(m.busy)
+    .accessibilityIdentifier("comparison.sources")
+    .accessibilityLabel("Состав сравнения")
+    .accessibilityValue(m.commit.isEmpty ? m.scope.sourceTitle : title)
+    .help(m.commit.isEmpty ? m.scope.sourceTitle : String(localized: "Все коммиты"))
+  }
+}
+
+// Anchor NSMenu to the label in its own coordinate space, including after a toolbar resize.
+private struct MenuAnchor: NSViewRepresentable {
+  final class Position { weak var view: NSView? }
+  let position: Position
+
+  func makeNSView(context: Context) -> NSView { NSView() }
+  func updateNSView(_ view: NSView, context: Context) { position.view = view }
+}
+
+private struct ComparisonLabel: ViewModifier {
+  let active: Bool
+  var compact = false
+  @State private var hovered = false
+  @Environment(\.isEnabled) private var enabled
+
+  func body(content: Content) -> some View {
+    if compact {
+      content.contentShape(Rectangle())
+    } else {
+      content.padding(.horizontal, 8).frame(height: 28)
+        .background {
+          if enabled && (hovered || active) { Capsule().fill(.primary.opacity(0.09)) }
+        }
+        .contentShape(Rectangle())
+        .onHover { hovered = $0 }
+    }
+  }
+}
+
 // AppKit selects the segment during the click. Only mirror external changes (shortcuts,
 // restored tabs) back into the control, without reselecting it as a preview finishes.
 private struct ComparisonPicker<Mode: Equatable>: NSViewRepresentable {
@@ -160,7 +272,6 @@ struct RefButton: View {
   let m: Review
   let which: RefKind
   let title: String
-  @State private var hovered = false
   var spokenTitle: String {
     which == .commit ? title : (which == .base ? String(localized: "Базовая ветка, \(title)") : String(localized: "Сравниваемая ветка, \(title)"))
   }
@@ -177,17 +288,9 @@ struct RefButton: View {
             .secondary)
         }
       }
-      .padding(.horizontal, which == .commit ? 0 : 11)
-      .frame(height: which == .commit ? nil : 28)
-      .background {
-        if which != .commit && (hovered || m.showBranch == which) {
-          Capsule().fill(.primary.opacity(0.09))
-        }
-      }
-      .contentShape(Rectangle())
+      .modifier(ComparisonLabel(active: m.showBranch == which, compact: which == .commit))
     }
     .buttonStyle(.plain)
-    .onHover { hovered = $0 }
     .accessibilityElement(children: .ignore)
     .accessibilityAddTraits(.isButton)
     .accessibilityAction { m.showBranch = which }

@@ -76,77 +76,125 @@ private extension FileReviewFilter {
   var title: String {
     switch self {
     case .all: String(localized: "Все файлы")
-    case .unreviewed: String(localized: "Просмотренные файлы скрыты")
+    case .unreviewed: String(localized: "Непросмотренные")
     case .changed: String(localized: "Изменились после просмотра")
-    case .neverReviewed: String(localized: "Ещё не просмотрены")
+    case .neverReviewed: String(localized: "Без истории просмотра")
     }
+  }
+
+  var isSubset: Bool { self == .changed || self == .neverReviewed }
+}
+
+struct FileFilterCommands: View {
+  let m: Review
+
+  var body: some View {
+    Picker("Показать", selection: Binding(get: { m.reviewFilter }, set: m.chooseReviewFilter)) {
+      ForEach(FileReviewFilter.allCases, id: \.self) { choice in
+        Text((choice.isSubset ? "　" : "") + choice.title + " · " + String(m.count(for: choice)))
+          .tag(choice)
+      }
+    }.pickerStyle(.inline)
   }
 }
 
-struct FileFilters: View {
+// Keep all radio buttons in one native group, including the two indented choices.
+struct FileFilters: NSViewRepresentable {
   let m: Review
 
-  private func selected(_ filter: FileReviewFilter) -> Binding<Bool> {
-    Binding(get: { m.reviewFilter == filter }, set: { m.reviewFilter = $0 ? filter : .all })
+  func makeNSView(context: Context) -> FilterGroup { FilterGroup() }
+
+  func updateNSView(_ group: FilterGroup, context: Context) {
+    group.choose = m.chooseReviewFilter
+    for row in group.rows {
+      let count = String(m.count(for: row.choice))
+      row.button.state = m.reviewFilter == row.choice ? .on : .off
+      row.button.setAccessibilityLabel(row.choice.title + ", " + count)
+      row.count.stringValue = count
+    }
+    group.needsLayout = true
   }
 
-  private var commitsHint: String {
-    if m.repo?.info.head.isEmpty == true { return String(localized: "В репозитории пока нет коммитов") }
-    if !m.canToggleCommits {
-      return String(localized: "Чтобы отключить коммиты, выберите HEAD и включите локальные изменения")
+  final class FilterGroup: NSView {
+    let rows = FileReviewFilter.allCases.map { choice in
+      (choice: choice, button: NSButton(radioButtonWithTitle: choice.title, target: nil, action: nil),
+       count: NSTextField(labelWithString: ""))
     }
-    return String(localized: "Изменения с момента, когда выбранная ветка разошлась с базовой")
-  }
-  private var localHint: String {
-    if m.target != "HEAD" { return String(localized: "Чтобы увидеть локальные изменения, выберите текущую ветку (HEAD)") }
-    if !m.canToggleLocal { return String(localized: "Нужен хотя бы один источник изменений") }
-    if !m.commit.isEmpty { return String(localized: "Вернуться ко всем коммитам и показать локальные изменения") }
-    return String(localized: "Изменения в рабочей папке, включая новые файлы и изменения в индексе")
-  }
-  var body: some View {
-    Toggle("Коммиты ветки", isOn: Binding(get: { m.includesCommits }, set: m.setCommits))
-      .disabled(!m.canToggleCommits || m.busy).help(commitsHint)
-    Toggle("Локальные изменения", isOn: Binding(get: { m.includesLocal }, set: m.setLocal))
-      .disabled(!m.canToggleLocal || m.busy).help(localHint)
-    Divider()
-    Toggle("Скрыть просмотренные", isOn: selected(.unreviewed))
-    Toggle(FileReviewFilter.changed.title, isOn: selected(.changed))
-    Toggle(FileReviewFilter.neverReviewed.title, isOn: selected(.neverReviewed))
-    Divider()
-    Button("Сбросить фильтры", action: m.resetFileFilters)
-      .disabled(!m.hasFileFilters || m.busy)
+    var choose: ((FileReviewFilter) -> Void)?
+    private let guide = NSBox()
+    private let rowHeight: CGFloat = 30
+
+    override init(frame: NSRect) {
+      super.init(frame: frame)
+      guide.boxType = .separator
+      addSubview(guide)
+      for (index, row) in rows.enumerated() {
+        row.button.tag = index
+        row.button.target = self
+        row.button.action = #selector(selectFilter(_:))
+        row.count.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
+        row.count.textColor = .secondaryLabelColor
+        row.count.setAccessibilityElement(false)
+        addSubview(row.button)
+        addSubview(row.count)
+      }
+    }
+
+    required init?(coder: NSCoder) { nil }
+    override var isFlipped: Bool { true }
+    override var intrinsicContentSize: NSSize {
+      NSSize(width: NSView.noIntrinsicMetric, height: rowHeight * CGFloat(rows.count))
+    }
+
+    override func layout() {
+      super.layout()
+      var nested = NSRect.zero
+      for (index, row) in rows.enumerated() {
+        let line = NSRect(x: 0, y: CGFloat(index) * rowHeight, width: bounds.width, height: rowHeight)
+        let inset: CGFloat = row.choice.isSubset ? 24 : 0
+        if row.choice.isSubset { nested = nested.isEmpty ? line : nested.union(line) }
+        let size = row.count.intrinsicContentSize
+        row.count.frame = NSRect(
+          x: line.maxX - size.width, y: line.midY - size.height / 2, width: size.width, height: size.height)
+        row.button.frame = NSRect(
+          x: inset, y: line.minY, width: max(0, row.count.frame.minX - inset - 6), height: line.height)
+      }
+      guide.frame = NSRect(x: 8, y: nested.minY + 2, width: 1, height: nested.height - 4)
+    }
+
+    @objc private func selectFilter(_ sender: NSButton) {
+      choose?(rows[sender.tag].choice)
+    }
   }
 }
 
 private struct FilterMenu: View {
   let m: Review
-
-  private var summary: String {
-    var filters = [String]()
-    if m.hasSourceFilter {
-      filters.append(m.includesCommits ? String(localized: "Только коммиты ветки") : String(localized: "Только локальные изменения"))
-    }
-    if m.reviewFilter != .all { filters.append(m.reviewFilter.title) }
-    return filters.isEmpty ? String(localized: "Фильтры файлов") : filters.joined(separator: " · ")
-  }
+  @State private var presented = false
 
   var body: some View {
-    Menu {
-      FileFilters(m: m)
-    } label: {
+    Button { presented.toggle() } label: {
       Image(
         systemName: m.hasFileFilters
           ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle"
       )
       .foregroundStyle(m.hasFileFilters ? Color.accentColor : Color.secondary)
-      .frame(width: 18, height: 22)
+      .frame(width: 20, height: 24)
       .contentShape(Rectangle())
     }
-    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+    .buttonStyle(.plain)
+    .accessibilityIdentifier("sidebar.filters")
     .accessibilityLabel("Фильтры файлов")
-    .accessibilityValue(m.hasFileFilters ? summary : String(localized: "Все файлы"))
-    .help(summary)
-    .disabled(m.repo == nil)
+    .accessibilityValue(m.reviewFilter.title)
+    .help(m.hasFileFilters ? m.reviewFilter.title : String(localized: "Фильтры файлов"))
+    .disabled(m.repo == nil || m.busy)
+    .popover(isPresented: $presented, arrowEdge: .trailing) {
+      VStack(alignment: .leading, spacing: 6) {
+        Text("Показать").font(.callout.weight(.medium)).foregroundStyle(.secondary)
+        FileFilters(m: m)
+      }
+      .padding(14).frame(width: 326)
+    }
   }
 }
 
@@ -158,8 +206,8 @@ struct Sidebar: View {
     if !m.filter.isEmpty { return String(localized: "Файлы не найдены") }
     switch m.reviewFilter {
     case .changed: return String(localized: "После просмотра файлы не изменились")
-    case .neverReviewed: return String(localized: "Вы уже просматривали все файлы")
-    case .unreviewed: return String(localized: "Все файлы просмотрены и скрыты")
+    case .neverReviewed: return String(localized: "У всех файлов есть история просмотра")
+    case .unreviewed: return String(localized: "Все файлы просмотрены")
     case .all: return String(localized: "Файлы не найдены")
     }
   }
@@ -206,7 +254,7 @@ struct Sidebar: View {
             .overlay(
               Capsule().stroke(
                 focus == .filter ? Color.accentColor : Color.clear, lineWidth: 2))
-          FilterMenu(m: m)
+          FilterMenu(m: m).id(m.id)
           Button {
             m.prefs.tree.toggle()
             m.rebuildList()
@@ -214,17 +262,6 @@ struct Sidebar: View {
             Image(systemName: m.prefs.tree ? "list.bullet.indent" : "list.bullet").foregroundStyle(
               .secondary)
           }.buttonStyle(.plain).help("Показать дерево папок или список файлов")
-        }
-        if m.reviewFilter == .changed || m.reviewFilter == .neverReviewed {
-          HStack {
-            Text(m.reviewFilter.title).font(.callout.weight(.medium))
-            Spacer(minLength: 4)
-            Button { m.reviewFilter = .all } label: {
-              Image(systemName: "xmark.circle.fill")
-            }
-            .buttonStyle(.plain).foregroundStyle(.secondary)
-            .accessibilityLabel("Сбросить фильтр просмотра").help("Сбросить фильтр просмотра")
-          }.padding(.top, 6)
         }
       }.padding(.horizontal, 12).padding(.bottom, 6)
       Divider()
@@ -238,9 +275,14 @@ struct Sidebar: View {
           if m.rows.isEmpty && !m.files.isEmpty {
             VStack(spacing: 6) {
               Text(emptyMessage).foregroundStyle(.secondary).multilineTextAlignment(.center)
-              Button("Сбросить поиск и фильтры") {
-                m.filter = ""
-                m.resetFileFilters()
+              if !m.filter.isEmpty {
+                Button("Очистить поиск") { m.filter = "" }
+              } else if m.count(for: .unreviewed) > 0 {
+                Button("Показать непросмотренные · \(m.count(for: .unreviewed))") {
+                  m.chooseReviewFilter(.unreviewed)
+                }
+              } else {
+                Button("Показать все файлы", action: m.resetFileFilters)
               }
             }
           }
@@ -416,8 +458,8 @@ private struct SidebarRow: View {
   var body: some View {
     if let i = row.index, m.files.indices.contains(i) {
       FileLabel(
-        file: m.files[i], viewed: m.reviewed.contains(i),
-        unread: m.discussions.unreadPaths.contains(row.path),
+        file: m.files[i], viewed: m.reviewed.contains(i), changed: m.changedSinceReview.contains(i),
+        showUnreviewed: m.reviewFilter == .unreviewed, unread: m.discussions.unreadPaths.contains(row.path),
         emphasized: emphasized
       )
       .padding(.leading, CGFloat(row.level) * 14 + 19)
@@ -508,6 +550,8 @@ struct FileGlyph: View {
 private struct FileLabel: View {
   let file: Change
   let viewed: Bool
+  let changed: Bool
+  let showUnreviewed: Bool
   let unread: Bool
   let emphasized: Bool
   var body: some View {
@@ -529,6 +573,12 @@ private struct FileLabel: View {
         Circle().fill(emphasized ? Color.white : Color.accentColor).frame(width: 7, height: 7)
           .help("Новый ответ агента")
       }
+      if changed || (showUnreviewed && !viewed) {
+        Image(systemName: changed ? "arrow.clockwise" : "circle")
+          .font(.system(size: changed ? 11 : 9, weight: .medium))
+          .foregroundStyle(emphasized ? Color.white : (changed ? Color.orange : Color.secondary))
+          .help(changed ? FileReviewFilter.changed.title : FileReviewFilter.neverReviewed.title)
+      }
       Group {
         if viewed {
           Image(systemName: "checkmark.circle.fill").foregroundStyle(
@@ -544,6 +594,7 @@ private struct FileLabel: View {
       .accessibilityLabel(file.path)
       .accessibilityValue(
         [unread ? String(localized: "Новый ответ") : nil, viewed ? String(localized: "Просмотрено") : file.status,
+         viewed ? nil : (changed ? FileReviewFilter.changed.title : FileReviewFilter.neverReviewed.title),
          String(localized: "Добавлено строк — \(file.added), удалено — \(file.removed).")]
           .compactMap { $0 }.joined(separator: ". ")
       )

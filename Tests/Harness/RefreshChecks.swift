@@ -58,7 +58,9 @@ extension WindowChecks {
       sample.revision > first && sample.preview?.patch.contains("120") == true && !sample.viewed,
       "live edit updates open file and invalidates mark")
     try check(
-      sample.refreshStatus?.contains(english ? "Files changed since last check" : "Изменено файлов с прошлой проверки") == true, "background update status")
+      sample.refreshStatus?.contains(
+        english ? "Files changed since last refresh" : "Изменено с прошлого обновления") == true,
+      "background update status")
     func manualRefresh() async throws {
       sample.refresh()
       try await waitFor { !sample.busy && sample.preview != nil && sample.pending == nil }

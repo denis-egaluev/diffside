@@ -20,7 +20,7 @@ public struct FolderProgress: Sendable {
   }
 }
 
-public enum FileReviewFilter: String, Codable, Sendable {
+public enum FileReviewFilter: String, Codable, CaseIterable, Sendable {
   case all, unreviewed, changed, neverReviewed
 }
 
@@ -32,7 +32,7 @@ public struct FileRow: Equatable, Sendable {
 
   // The index always refers to the original comparison, even under filters.
   public static func build(
-    paths list: [String], tree: Bool, filter: String, reviewed: Set<Int>, changed: Set<Int>,
+    paths list: [String], tree: Bool, matches: IndexSet?, reviewed: Set<Int>, changed: Set<Int>,
     reviewFilter: FileReviewFilter, folded: Set<String>
   ) -> [FileRow] {
     let indexes = list.indices.filter { index in
@@ -42,7 +42,7 @@ public struct FileRow: Equatable, Sendable {
       case .changed: guard changed.contains(index) else { return false }
       case .neverReviewed: guard !reviewed.contains(index) && !changed.contains(index) else { return false }
       }
-      return filter.isEmpty || list[index].localizedCaseInsensitiveContains(filter)
+      return matches?.contains(index) ?? true
     }
     var result = [FileRow]()
     func group(_ items: [Int], _ prefix: String, _ depth: Int) {

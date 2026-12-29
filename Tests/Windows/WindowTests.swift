@@ -88,14 +88,31 @@ struct WindowTests {
         try await open(path)
         m.mark()
       }
+      let frame = window.frame
+      let width = m.library.sidebarWidth
+      defer {
+        m.library.sidebarWidth = width
+        window.setFrame(frame, display: true)
+      }
+      m.library.sidebarWidth = 245
+      window.setContentSize(NSSize(width: 940, height: 625))
+      let scroll = try #require(m.fileTable?.enclosingScrollView)
+      try await checks.waitFor { scroll.bounds.width == 245 }
+      let unfilteredHeight = scroll.bounds.height
       let compare = try #require(
         NSApp.mainMenu?.item(withTitle: String(localized: "Сравнение"))?.submenu)
       compare.delegate?.menuNeedsUpdate?(compare)
+      let sources = try #require(
+        compare.item(withTitle: String(localized: "Состав сравнения"))?.submenu)
+      sources.delegate?.menuNeedsUpdate?(sources)
+      #expect(sources.items.contains { $0.title == String(localized: "Только коммиты ветки") })
       let filters = try #require(
         compare.item(withTitle: String(localized: "Фильтры файлов"))?.submenu)
       filters.delegate?.menuNeedsUpdate?(filters)
-      let changed = try #require(
-        filters.items.firstIndex { $0.title == String(localized: "Изменились после просмотра") })
+      let changedTitle = String(localized: "Изменились после просмотра")
+      let changed = try #require(filters.items.firstIndex {
+        $0.title.trimmingCharacters(in: .whitespaces) == changedTitle + " · 0"
+      })
       filters.performActionForItem(at: changed)
       try await checks.waitFor { m.reviewFilter == .changed }
       #expect(m.visible.isEmpty && m.hasFileFilters)
@@ -106,25 +123,30 @@ struct WindowTests {
       try Data("struct New {}\n".utf8).write(to: root.appendingPathComponent("New.swift"))
       await m.checkForChanges()
       #expect(visible() == paths)
+      #expect(m.count(for: .all) == 6)
+      #expect(m.count(for: .unreviewed) == 5)
+      #expect(m.count(for: .changed) == 2)
+      #expect(m.count(for: .neverReviewed) == 3)
       try await open(paths[0])
       #expect(visible() == paths)
       #expect(m.progressByFolder["Sources/Review/"]?.viewed == 0)
-      let frame = window.frame
-      let width = m.library.sidebarWidth
-      defer {
-        m.library.sidebarWidth = width
-        window.setFrame(frame, display: true)
-      }
-      m.library.sidebarWidth = 245
-      window.setContentSize(NSSize(width: 940, height: 625))
-      try await checks.capture("changed-since-review", window)
+      let pixels = try await checks.snap("changed-since-review", window)
+      #expect(scroll.bounds.height == unfilteredHeight, "A filter must not add a row above the file list")
+      let png = try #require(pixels.representation(using: .png, properties: [:]))
+      let language = try #require(Bundle.main.preferredLocalizations.first)
+      Attachment.record(Array(png), named: "changed-since-review-\(language).png")
       m.filter = "author"
       #expect(visible() == [paths[1]])
+      #expect(m.count(for: .unreviewed) == 1 && m.count(for: .neverReviewed) == 0)
       m.filter = ""
-      m.reviewFilter = .neverReviewed
+      m.chooseReviewFilter(.unreviewed)
+      #expect(visible().count == 5 && Set(paths).isSubset(of: visible()))
+      m.chooseReviewFilter(.neverReviewed)
+      try await checks.waitFor { m.selection == m.visible.first && m.pending == nil }
       #expect(Set(visible()) == ["New.swift", "Sources/Views/Sidebar.swift", "Tests/Scroll.swift"])
       try await checks.capture("never-reviewed", window)
-      m.reviewFilter = .changed
+      m.chooseReviewFilter(.changed)
+      try await checks.waitFor { m.current?.path == paths[0] && m.pending == nil }
       m.mark()
       try await checks.waitFor { m.current?.path == paths[1] && m.pending == nil }
       #expect(visible() == [paths[1]])

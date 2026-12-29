@@ -95,7 +95,10 @@ struct ReviewCommands: Commands {
     }
     CommandMenu("Сравнение") {
       if !m.showingWelcome {
-        Menu("Фильтры файлов") { FileFilters(m: m) }.disabled(m.repo == nil)
+        Menu("Состав сравнения") { comparisonSources(m) }
+          .disabled(m.busy || (!m.canChooseScope && m.commit.isEmpty))
+        Menu("Фильтры файлов") { FileFilterCommands(m: m) }
+          .disabled(m.repo == nil || m.busy)
         Divider()
         Button("Показать или скрыть панель ревью") {
           m.discussions.visible.toggle()
