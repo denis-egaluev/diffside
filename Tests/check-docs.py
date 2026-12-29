@@ -6,7 +6,8 @@ from urllib.parse import unquote
 root = Path.cwd()
 documents = {}
 errors = []
-for path in sorted([*root.glob("*.md"), *(root / "docs").rglob("*.md")]):
+for path in sorted([*root.glob("*.md"), *(root / "docs").rglob("*.md"),
+                    *root.glob(".agents/skills/*/SKILL.md")]):
     if path.is_symlink() or path.resolve() != path or not path.is_file():
         errors.append(f"Unsupported documentation path {path.relative_to(root)!s}")
         continue
