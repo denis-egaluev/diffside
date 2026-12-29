@@ -205,6 +205,42 @@ struct WindowTests {
     }
   }
 
+  @Test("A changed untracked replacement stays selected instead of the deletion at the same path")
+  func reviewReplacement() async throws {
+    try await withReview { checks, _ in
+      let m = checks.m
+      let git = try #require(m.repo?.git)
+      let path = "Sources/Review/Article.swift"
+      _ = try git.run(["rm", "--cached", "--", path])
+      m.setScope(.local)
+      try await checks.waitFor { !m.busy && m.pending == nil }
+      let replacement = try #require(m.files.firstIndex { $0.path == path && $0.untracked })
+      let deletion = try #require(m.files.firstIndex { $0.path == path && $0.status == "D" })
+      m.select(replacement)
+      try await checks.waitFor { m.selection == replacement && m.pending == nil }
+      m.mark()
+      let tab = try #require(m.savedTab)
+      m.chooseReviewFilter(.changed)
+      try Data("struct Edited {}\n".utf8).write(to: git.root.appendingPathComponent(path))
+      await m.checkForChanges()
+      #expect(m.visible == [replacement])
+      #expect(m.selection == replacement)
+      #expect(m.preview?.patch.contains("Edited") == true)
+      m.mark()
+      #expect(m.reviewed == [replacement] && !m.reviewed.contains(deletion))
+      #expect(m.visible.isEmpty)
+      let restored = Review()
+      defer { restored.stop() }
+      restored.open(git.root.path, restoring: tab)
+      try await checks.waitFor { !restored.busy && restored.pending == nil }
+      #expect(restored.current?.path == path && restored.current?.untracked == true)
+      _ = try git.run(["add", "--", path])
+      restored.refresh()
+      try await checks.waitFor { !restored.busy && restored.pending == nil }
+      #expect(restored.current?.path == path && restored.current?.untracked == false)
+    }
+  }
+
   @Test("Review queue and tab filter survive relaunch and stay local to the worktree")
   func reviewQueuePersistence() async throws {
     let fixture = try await Task.detached { try Fixtures("worktrees") }.value

@@ -9,6 +9,19 @@ enum Scope: String {
   case all, branch, local
 }
 
+// A staged deletion and its untracked replacement share a path. Prefer the
+// selected row when both exist, but follow the path when a file is staged.
+private struct SelectedFile {
+  let path: String
+  let untracked: Bool
+
+  func index(in files: [Change]) -> Int? {
+    guard let first = files.firstIndex(where: { $0.path == path }) else { return nil }
+    if files[first].untracked == untracked { return first }
+    return files.firstIndex { $0.path == path && $0.untracked == untracked } ?? first
+  }
+}
+
 // Build both identities off the main thread, from the same Git comparison.
 private struct FileVersions: Sendable {
   let keys: [String]
@@ -48,10 +61,11 @@ final class Review: Identifiable {
     guard let repo, openingPath == nil else { return resume }
     let scope = DiscussionScope(
       worktree: path, branch: repo.info.branch, base: base, target: target, commit: commit)
-    let file = requestedFile.flatMap { files.indices.contains($0) ? files[$0].path : nil }
+    let file = selectedFile
     let bookmark = pending == nil ? readingPosition : nil
     return SavedTab(
-      scope: scope, mode: self.scope.rawValue, ignore: ignore, file: file ?? lastFilePath,
+      scope: scope, mode: self.scope.rawValue, ignore: ignore, file: file?.path,
+      fileUntracked: file?.untracked,
       options: prefs, imageMode: imageMode, visited: visited, bookmark: bookmark,
       version: bookmark == nil ? nil : positionKey, dividerPosition: dividerPosition,
       editorOwner: discussions.owner, customTitle: customTitle, reviewFilter: reviewFilter)
@@ -73,6 +87,10 @@ final class Review: Identifiable {
   // A folder is a sidebar selection only. The editor still owns its last file.
   private(set) var selectedFolder: String?
   private var requestedFile: Int? { pending ?? selection }
+  private var selectedFile: SelectedFile? {
+    guard let index = requestedFile, files.indices.contains(index) else { return lastFile }
+    return SelectedFile(path: files[index].path, untracked: files[index].untracked)
+  }
   var highlighted: Int? { selectedFolder == nil ? requestedFile : nil }
   var selectedFolderRow: Int? {
     guard let selectedFolder else { return nil }
@@ -297,7 +315,7 @@ final class Review: Identifiable {
   @ObservationIgnored private var indexByPath = [String: Int]()
   @ObservationIgnored private var generation = 0
   @ObservationIgnored private var positions = [String: ReadingPosition]()
-  @ObservationIgnored private var lastFilePath: String?
+  @ObservationIgnored private var lastFile: SelectedFile?
   @ObservationIgnored private var cache = PreviewCache()
   private let reader = PreviewReader()
   private let warmer = PreviewReader()
@@ -546,8 +564,8 @@ final class Review: Identifiable {
       }
 
       let originalRevision = revision
-      let path = current?.path ?? lastFilePath
-      let retained = result.files.firstIndex { $0.path == path }
+      let previousFile = selectedFile
+      let retained = previousFile?.index(in: result.files)
       let unchanged = retained.map { result.files[$0] == current && preview != nil } ?? false
       let destination = DiscussionScope(
         worktree: updated.info.path, branch: updated.info.branch, base: b, target: t, commit: c)
@@ -600,7 +618,7 @@ final class Review: Identifiable {
           display(prepared, at: retained)
           prepareFiles(near: retained, in: result, repo: updated)
         } else {
-          lastFilePath = path
+          lastFile = previousFile
           preview = nil
           picture = PicturePresentation()
           patch = Patch("", split: false)
@@ -653,15 +671,17 @@ final class Review: Identifiable {
     if keep {
       rememberPosition()
       // A filter can temporarily leave the comparison empty.
-      if let requestedFile { lastFilePath = files[requestedFile].path }
+      lastFile = selectedFile
     } else {
       positions.removeAll()
-      lastFilePath = nil
+      lastFile = nil
     }
     requestedAnchor = nil
     // A link may refer to a context row. Keep the saved context preference untouched.
     navigationContext = request?.anchor?.line != nil && prefs.context == 0 ? 3 : nil
-    let previous = request?.anchor?.path ?? restoring?.file ?? lastFilePath
+    let previous = restoring?.file.map {
+      SelectedFile(path: $0, untracked: restoring?.fileUntracked == true)
+    } ?? lastFile
     let previousFolder = keep ? selectedFolder : nil
     selectedFolder = nil
     clearPreviews()
@@ -713,7 +733,13 @@ final class Review: Identifiable {
           positions = positions.filter { currentKeys.contains($0.key) }
         }
         busy = false
-        let prior = files.firstIndex { $0.path == previous }
+        let prior: Int?
+        if let anchor = request?.anchor {
+          prior = files.indices.first { files[$0].path == anchor.path && keys[$0] == anchor.version }
+            ?? files.firstIndex { $0.path == anchor.path }
+        } else {
+          prior = previous?.index(in: files)
+        }
         if let prior, let mark = restoring?.bookmark, restoring?.version == keys[prior] {
           positions[keys[prior]] = mark
         }

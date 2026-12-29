@@ -98,6 +98,7 @@ struct SavedTab: Codable {
   var mode: String
   var ignore: Bool
   var file: String?
+  var fileUntracked: Bool?
   var options: ViewOptions
   var imageMode: PictureMode
   var visited: Date
