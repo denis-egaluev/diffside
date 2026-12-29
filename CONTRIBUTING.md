@@ -17,6 +17,7 @@ The regular app shares settings and reviews with an installed copy. The test tar
 | Command | What it runs |
 | --- | --- |
 | `./test.sh` | Parallel Swift Testing unit and integration tests, including MCP pagination, cancellation and pending window requests. No app window opens. |
+| `./test.sh ci` | Same Quick plan with parallel testing disabled. Use this to reproduce CI. |
 | `./test.sh windows` | Independent AppKit scenarios for focus, pixels, MCP replies, images and tabs, plus database failure and retry tests. |
 | `./test.sh ui` | Swift Testing and XCUIAutomation driving the app from a separate process. |
 | `./test.sh all` | All three test targets in the Diffside plan. |
@@ -47,7 +48,7 @@ Xcode tracks `Sources/`, `MCP/` and `Shared/` as synchronized folders. Add app a
 
 ### What runs on a pull request?
 
-For public repositories, the [macOS workflow](.github/workflows/ci.yml) checks the source cask, runs the headless test suite, compiles all test targets, checks extracted translations, verifies the Command Line Tools build, builds the universal release app, checks installation and packages the source archive. It runs on the standard `xcode-27` runner with Xcode 27.3. To reproduce CI locally, select Xcode 27.3 and run the same scripts in order. Run the window and UI tests locally for interface changes.
+For public repositories, the [macOS workflow](.github/workflows/ci.yml) checks the source cask, runs the headless test suite, compiles all test targets, checks extracted translations, verifies the Command Line Tools build, builds the universal release app, checks installation and packages the source archive. It runs on the standard `xcode-27` runner with Xcode 27.3. Two hosted runs stalled during parallel test execution. CI uses `./test.sh ci` to run the same suite serially. Local `./test.sh` and ⌘U retain parallel execution. To reproduce CI locally, select Xcode 27.3 and run the same scripts in order. Run the window and UI tests locally for interface changes.
 
 New here? Check the [good first issues](https://github.com/denis-egaluev/diffside/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) for small tasks with a suggested starting point and a way to verify your change.
 

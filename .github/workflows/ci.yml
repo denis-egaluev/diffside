@@ -33,7 +33,8 @@ jobs:
           swift --version
           env -u DEVELOPER_DIR /usr/bin/git --version
       - run: ./Tests/homebrew.sh
-      - run: ./test.sh
+      - name: Run Quick in one test runner
+        run: ./test.sh ci
       - name: Compile the full test plan and check localization coverage
         run: |
           xcodebuild -quiet build-for-testing -project Diffside.xcodeproj -scheme DiffsideHarness \
