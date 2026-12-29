@@ -10,6 +10,7 @@ actor DiscussionStorage {
   }
 
   struct Snapshot: Sendable {
+    let sequence: Int
     let version: Version
     let review: Discussion?
     let drafts: [EditorDraft]
@@ -19,6 +20,7 @@ actor DiscussionStorage {
   private let location: URL
   private var connection: ReviewStore?
   private var changes = 0
+  private var sequence = 0
 
   init(location: URL) { self.location = location }
 
@@ -46,8 +48,9 @@ actor DiscussionStorage {
     let version = Version(external: try db.dataVersion(), local: changes)
     guard previous != version else { return nil }
     let review = try db.discussion(scope)
+    sequence += 1
     return try Snapshot(
-      version: version, review: review, drafts: db.drafts(in: scope),
+      sequence: sequence, version: version, review: review, drafts: db.drafts(in: scope),
       receipts: review.map { try db.readMessages(in: $0.id) } ?? [:])
   }
 }

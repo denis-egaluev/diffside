@@ -163,6 +163,31 @@ struct DraftNavigationTests {
     #expect(board.threads.count == 1)
   }
 
+  @Test("An overlapping poll does not discard a completed MCP refresh")
+  func overlappingRefresh() async throws {
+    let fixture = try Fixtures()
+    defer { fixture.remove() }
+    let url = fixture.folder.appendingPathComponent("poll.sqlite3")
+    let store = try ReviewStore(url: url)
+    let board = Discussions(testLocation: url)
+    let scope = DiscussionScope(
+      worktree: fixture.folder.path, branch: "topic", base: "main", target: "HEAD", commit: "")
+    await board.attach(scope)
+    let anchor = ReviewAnchor(
+      path: "Example.swift", before: "Example.swift", side: .file, line: nil,
+      excerpt: nil, start: "A", end: "B", working: false, version: "1")
+    try store.create(in: scope, anchor: anchor, body: "New region", published: true)
+
+    // The visibility observer and the explicit refresh can both run in the same turn.
+    let poll = Task {
+      await board.sync()
+      return board.threads.count
+    }
+    await board.sync()
+    #expect(board.threads.count == 1)
+    #expect(await poll.value == 1)
+  }
+
   private func waitFor(_ predicate: () -> Bool) async throws {
     let deadline = ContinuousClock.now + .seconds(10)
     while !predicate() {

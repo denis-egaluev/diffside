@@ -84,6 +84,7 @@ final class Discussions {
   private(set) var unread = Set<String>()
   @ObservationIgnored private var version: DiscussionStorage.Version?
   @ObservationIgnored private var readID = 0
+  @ObservationIgnored private var lastSequence = 0
   @ObservationIgnored private var pendingAttachments = 0
   @ObservationIgnored private var restoringScope = false
   @ObservationIgnored private var pendingReceipts = Set<String>()
@@ -359,7 +360,9 @@ final class Discussions {
 
   private func reload(onlyChanges: Bool = false) async throws {
     guard let scope else { return }
-    readID += 1
+    // A poll for the same scope does not supersede a caller already awaiting
+    // fresh data. Reject late snapshots in storage order, not request order.
+    if !onlyChanges { readID += 1 }
     let request = readID
     let snapshot: DiscussionStorage.Snapshot?
     do {
@@ -368,7 +371,9 @@ final class Discussions {
       guard request == readID, scope == self.scope else { return }
       throw error
     }
-    guard request == readID, scope == self.scope, let snapshot else { return }
+    guard request == readID, scope == self.scope, let snapshot, snapshot.sequence > lastSequence
+    else { return }
+    lastSequence = snapshot.sequence
     let prior = active
     if snapshot.review != review { review = snapshot.review }
     if savedDrafts != snapshot.drafts { savedDrafts = snapshot.drafts }
