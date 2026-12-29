@@ -94,6 +94,9 @@ case "$1" in
     work="$temp/work"
     git init -q -b main "$work"
     cd "$work"
+    # Keep the developer's Git identity out of discussion screenshots.
+    git config --local user.name "Alex Morgan"
+    git config --local user.email "alex@example.invalid"
     mkdir -p Sources/Review Sources/Views Tests
     for name in Sources/Review/{Article,Author}.swift Sources/Views/Sidebar.swift Tests/Reader.swift; do
       printf 'struct Article {\n  let minutes = 42\n  let count = 6\n  let name = "sample"\n}\n' > "$name"

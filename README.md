@@ -91,7 +91,7 @@ To try the sample map, run `./Tests/image-demo.sh "$PWD/.build/Diffside-Image-De
 ## Review with an agent
 
 1. Open **Diffside → Settings → Integrations**. Connect your MCP client and restart it. Diffside supports Codex, Claude Code, Cursor and [other clients](docs/mcp.md).
-2. Drag across line numbers to comment on a range. Keep a draft private or press **⌘↩** to publish.
+2. Click a line number or drag across a range. In [side-by-side view](docs/images/inline-lines-en.png), `L2` marks line 2 on the left and `R2` marks line 2 on the right. Ranges use the same prefix, as in `R2–4`. Keep a draft private or press **⌘↩** to publish.
 3. Ask the agent in your project chat to review the published threads.
 
    > Check my Diffside comments on this branch. Reply in each thread and leave the fixes for me to review.

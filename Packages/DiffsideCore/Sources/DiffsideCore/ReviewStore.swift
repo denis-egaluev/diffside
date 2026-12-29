@@ -65,10 +65,12 @@ public struct ReviewAnchor: Codable, Equatable, Sendable {
     return side == .file && Change.isImagePath(path) ? String(localized: "Всё изображение") : nil
   }
 
-  public var lineLabel: String {
+  public var lineLabel: String { lineLabel(prefix: side == .old ? "−" : "+") }
+  public var splitLineLabel: String { lineLabel(prefix: side == .old ? "L" : "R") }
+
+  private func lineLabel(prefix: String) -> String {
     guard let line else { return "" }
-    let sign = side == .old ? "−" : "+"
-    return sign + (startLine.map { "\($0)–" } ?? "") + String(line)
+    return prefix + (startLine.map { "\($0)–" } ?? "") + String(line)
   }
 
   public var rangeLabel: String {

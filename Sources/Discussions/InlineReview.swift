@@ -202,6 +202,7 @@ extension Discussions {
 struct InlineReview: View {
   let board: Discussions
   let item: InlineItem
+  let split: Bool
   let width: CGFloat
   let dark: Bool
 
@@ -258,8 +259,26 @@ struct InlineReview: View {
     .environment(\.colorScheme, dark ? .dark : .light)
   }
 
+  var lineReference: String {
+    split ? item.anchor.splitLineLabel : item.anchor.rangeLabel
+  }
+
+  private var spokenLineReference: String {
+    guard split, let line = item.anchor.line else { return lineReference }
+    let left = item.anchor.side == .old
+    if let start = item.anchor.startLine {
+      return left
+        ? String(localized: "Строки \(start)–\(line) слева")
+        : String(localized: "Строки \(start)–\(line) справа")
+    }
+    return left
+      ? String(localized: "Строка \(line) слева")
+      : String(localized: "Строка \(line) справа")
+  }
+
   private var lineLabel: some View {
-    Text(item.anchor.rangeLabel)
+    Text(verbatim: lineReference)
+      .accessibilityLabel(spokenLineReference)
       .font(.system(.caption, design: .monospaced).weight(.medium))
       .foregroundStyle(
         item.anchor.startLine != nil
@@ -420,8 +439,9 @@ final class InlineLayout {
 
     var next = [String: Entry]()
     for (row, group) in groups {
+      let split = patch.rows[row].count == 2
       let paired =
-        width >= 820 && patch.rows[row].count == 2 && group.count == 2
+        width >= 820 && split && group.count == 2
         && group.first?.anchor.side != group.last?.anchor.side
       if paired { pairedRows.insert(row) }
       let available = paired ? floor(width / 2) : width
@@ -432,12 +452,12 @@ final class InlineLayout {
       }
       var gap: CGFloat = 0
       for item in sorted {
-        let card = InlineReview(board: board, item: item, width: available, dark: dark)
+        let card = InlineReview(board: board, item: item, split: split, width: available, dark: dark)
         let host: NSHostingView<InlineReview>
         if let existing = entries[item.id]?.host {
           host = existing
           if host.rootView.item != item || host.rootView.width != available
-            || host.rootView.dark != dark
+            || host.rootView.dark != dark || host.rootView.split != split
           {
             host.rootView = card
           }
@@ -487,5 +507,6 @@ final class InlineLayout {
 
   #if UI_TEST
     func frame(_ id: String) -> NSRect? { entries[id]?.host.frame }
+    func lineReference(_ id: String) -> String? { entries[id]?.host.rootView.lineReference }
   #endif
 }

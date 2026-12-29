@@ -84,6 +84,7 @@ extension WindowChecks {
     let board = m.discussions
     guard let unified = m.navigator.canvas,
       let removed = m.patch.rows.firstIndex(where: { $0.first?.kind == .deletion }),
+      let oldNumber = m.patch.rows[removed].first?.old,
       unified.positions.indices.contains(removed)
     else { throw Problem("Expected a text replacement for the review fixture") }
     guard let firstNew = m.patch.rows.firstIndex(where: { $0.first?.kind == .addition }),
@@ -117,26 +118,35 @@ extension WindowChecks {
       unified.comment(at: NSPoint(x: 8, y: unified.positions[removed] + 2)), "gutter opens composer"
     )
     try check(
-      board.composing?.side == .old && board.composing?.line == m.patch.rows[removed][0].old,
+      board.composing?.side == .old && board.composing?.line == oldNumber,
       "deleted line anchor")
-    board.text = "Проверь, как этот вызов работает без второго аргумента."
+    board.text = english ? "How did we get 42 minutes?" : "Как мы получили 42 минуты?"
     try await waitFor { (unified.discussions.frame("new")?.height ?? 0) > 90 }
+    try check(unified.discussions.lineReference("new") == "−\(oldNumber)", "unified deletion sign")
     try await capture("review-compose", w)
     try check(
       board.inline && !board.visible && (unified.discussions.frame("new")?.height ?? 0) > 90,
       "editor under deleted line")
     await board.save(asDraft: true)
     try check(board.drafts == 1 && board.error == nil, "save pending review")
+    guard let draft = board.threads.first(where: { !$0.published }) else {
+      throw Problem("No draft")
+    }
     m.setSplit(true)
     try await waitFor { m.pending == nil && m.navigator.canvas?.drawnRevision == m.revision }
     guard let splitCanvas = m.navigator.canvas,
       let inserted = m.patch.rows.firstIndex(where: { $0.last?.kind == .addition })
     else { throw Problem("Expected a split addition.") }
+    try check(
+      splitCanvas.discussions.lineReference(draft.id) == "L\(oldNumber)", "left draft after layout switch")
     var point: NSPoint {
       NSPoint(x: floor(splitCanvas.bounds.width / 2) + 8, y: splitCanvas.positions[inserted] + 2)
     }
     try check(
       splitCanvas.comment(at: point) && board.composing?.side == .new, "right column anchor")
+    try await waitFor { splitCanvas.discussions.frame("new") != nil }
+    try check(splitCanvas.discussions.lineReference("new") == "R\(firstNumber)", "right composer")
+    try await capture("review-split-compose", w, card: splitCanvas)
     board.text = "Добавь проверку для пустого значения."
     await board.save()
     guard let review = board.review, let thread = review.threads.first,
@@ -157,9 +167,6 @@ extension WindowChecks {
       (published["threads"] as? [Any])?.count == 1,
       "MCP finds the new comment without seeing a private draft")
     try await capture("review-drafts", w)
-    guard let draft = board.threads.first(where: { !$0.published }) else {
-      throw Problem("No draft")
-    }
     await board.apply(.publish, to: draft)
     try check(board.drafts == 0 && board.openCount == 2, "publish an individual draft")
     let both = try client.call("list_threads", threadQuery)
@@ -222,6 +229,8 @@ extension WindowChecks {
       "fold all preserves active editor")
     board.foldAll(false)
     try await waitFor { (splitCanvas.discussions.frame(thread.id)?.height ?? 0) > expanded.height }
+    try check(
+      splitCanvas.discussions.lineReference(thread.id) == "R\(firstNumber)", "reopened right thread")
     try await capture("review-answer", w)
     try check(
       board.inline && board.active?.id == active.id
@@ -248,6 +257,9 @@ extension WindowChecks {
     try check(
       m.navigator.canvas?.discussions.frame(thread.id) != nil && board.isCollapsed(follow),
       "preserve folding across layouts")
+    try check(
+      m.navigator.canvas?.discussions.lineReference(thread.id) == "+\(firstNumber)",
+      "restore unified sign")
     try check(board.markers(version: "replaced file").isEmpty, "no markers on unrelated revisions")
     m.newComment()
     try check(board.composing?.side == .file && board.composing?.line == nil, "file comment")
@@ -282,6 +294,10 @@ extension WindowChecks {
     try check(
       board.composing?.side == .new && board.composing?.startLine == firstNumber
         && board.composing?.line == lastNumber, "side locked during drag")
+    try await waitFor { rangeCanvas.discussions.frame("new") != nil }
+    try check(
+      rangeCanvas.discussions.lineReference("new") == "R\(firstNumber)–\(lastNumber)",
+      "right range in a full-width composer")
     board.text = "Проверь этот диапазон."
     await board.save()
     try await capture("review-range", w)
