@@ -29,8 +29,8 @@ public struct WelcomeGrid: Sendable {
   }
 
   /// Rows run from the top of the icon down. Drawing coordinates point up.
-  public func position(column: Int, row: Int) -> CGPoint {
-    CGPoint(
+  public func position(column: Int, row: Int) -> (x: Double, y: Double) {
+    (
       x: (Double(column - Self.columns / 2) + 0.5) * step,
       y: (Double(Self.rows / 2 - row) - 0.5 * settle) * rowStep)
   }
