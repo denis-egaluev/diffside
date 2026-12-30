@@ -69,6 +69,10 @@ Here is an example of `open_diff` on a sample project.
 
 Use an absolute worktree root and a repository-relative file path. For a rename, use the new path. Modes are `branch`, `local`, and `all`. Local changes require `HEAD`. To inspect one commit, set `commit` and use `branch` mode.
 
+When a path has multiple parts, `open_diff` and `create_thread` require `layer`. Use `staged` for `HEAD` to index, `unstaged` for index to working tree, or `commits` for the branch portion of a staged path in `all`. Omit `layer` for ordinary paths. An ambiguous request reports the available parts. Use line numbers from the selected part. Thread anchors include the layer when applicable.
+
+Both tools follow **Settings → General → Show unstaged changes**. Turning it off hides unstaged changes and untracked files from new comparisons. It leaves branch commits and previously published discussions available.
+
 With `create_thread`, include a `body`. A line range is inclusive and must lie on one side of one hunk with three context lines. For an image comment, supply zero-based `image_x` and `image_y` on the new image instead of line numbers. Add `area_width` and `area_height` to select a rectangle from its upper-left corner.
 
 ### Follow a conversation

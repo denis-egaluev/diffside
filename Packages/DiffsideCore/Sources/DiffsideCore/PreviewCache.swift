@@ -91,34 +91,52 @@ extension Repository {
   ) throws -> [Int: PreparedPreview] {
     guard context <= 30, diff.files.count > 1 else { return [:] }
     let candidates = indices ?? Array(diff.files.indices.prefix(128))
-    var paths = [String]()
+    var groups = [Comparison.Source: [Int]]()
     var remaining = 8000
-    var headers = [Data: [Int]]()
     var sources = [Int: PreviewSource]()
     for index in candidates.prefix(128) {
       let file = diff.files[index]
       let lines = file.added + file.removed
       guard !file.untracked, lines <= min(remaining, 2000) else { continue }
-      guard let source = PreviewSource(file, root: git.root, working: diff.working) else {
+      guard let source = PreviewSource(file, root: git.root, working: file.working(in: diff)) else {
         continue
       }
       remaining -= lines
-      paths.append(file.path)
-      if file.before != file.path { paths.append(file.before) }
-      let header = Data("diff --git a/\(file.before) b/\(file.path)".utf8)
-      headers[header, default: []].append(index)
+      groups[file.source(in: diff), default: []].append(index)
       sources[index] = source
     }
-    guard !headers.isEmpty else { return [:] }
-    try Task.checkCancellation()
-    let bytes = try patchData(
-      in: diff, context: context, ignore: ignore, paths: paths, limit: 4_000_000)
+
+    // Two versions can have the same header. Parse only within a single
+    // Git comparison and keep the original budgets across all groups.
+    var items = [Int: PreparedPreview]()
+    var remainingBytes = 4_000_000
+    var used = 0
+    for group in groups.values {
+      try Task.checkCancellation()
+      let bytes = try patchData(
+        in: diff, context: context, ignore: ignore, files: group.map { diff.files[$0] },
+        limit: remainingBytes)
+      remainingBytes -= bytes.count
+      try collect(bytes, in: diff, indices: group, sources: sources, split: split,
+                  items: &items, used: &used)
+    }
+    return items
+  }
+
+  private func collect(
+    _ bytes: Data, in diff: Comparison, indices: [Int], sources: [Int: PreviewSource], split: Bool,
+    items: inout [Int: PreparedPreview], used: inout Int
+  ) throws {
+    var headers = [Data: [Int]]()
+    for index in indices {
+      let file = diff.files[index]
+      let header = Data("diff --git a/\(file.before) b/\(file.path)".utf8)
+      headers[header, default: []].append(index)
+    }
     // Payload lines always start with a diff marker. Match complete, unique header
     // bytes instead of splitting paths at spaces or assuming raw and -w order agree.
     let boundary = Data("\ndiff --git ".utf8)
     var start = bytes.startIndex
-    var items = [Int: PreparedPreview]()
-    var used = 0
     var seen = Set<Int>()
     while start < bytes.endIndex {
       try Task.checkCancellation()
@@ -136,14 +154,13 @@ extension Repository {
       let file = diff.files[index]
       guard end - start <= 500_000,
         let data = try? textPreview(bytes[start..<end], for: file),
-        sources[index] == PreviewSource(file, root: git.root, working: diff.working)
+        sources[index] == PreviewSource(file, root: git.root, working: file.working(in: diff))
       else { continue }
       let prepared = PreparedPreview(data, split: split && !file.oneSided, source: sources[index])
       guard used + prepared.cost <= PreviewCache.budget / 3 else { continue }
       items[index] = prepared
       used += prepared.cost
     }
-    return items
   }
 }
 

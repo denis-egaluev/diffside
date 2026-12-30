@@ -14,6 +14,19 @@ struct GeneralPane: View {
         Toggle("Открывать вкладки прошлого сеанса", isOn: $library.restoreTabs)
       }
       Section {
+        Toggle("Показывать непроиндексированные изменения",
+          isOn: Binding(get: { library.includeUnstaged }, set: tabs.setIncludeUnstaged))
+          .accessibilityIdentifier("settings.includeUnstaged")
+          #if WINDOW_TESTS
+            .background { UnstagedToggleMarker().allowsHitTesting(false) }
+          #endif
+      } header: {
+        Text("Локальные изменения")
+      } footer: {
+        Text("Если выключить, останутся только проиндексированные правки. Неотслеживаемые файлы будут скрыты.")
+          .font(.callout).foregroundStyle(.secondary)
+      }
+      Section {
         Picker("Частота проверки", selection: $library.refreshSeconds) {
           Text("Только вручную").tag(0)
           ForEach(ReviewLibrary.intervals, id: \.self) { seconds in
@@ -45,9 +58,9 @@ struct GeneralPane: View {
     }
     .formStyle(.grouped)
     #if DIFFSIDE_SPARKLE
-      .frame(width: 510, height: reviewer == nil ? 490 : 589)
+      .frame(width: 510, height: reviewer == nil ? 637 : 736)
     #else
-      .frame(width: 510, height: reviewer == nil ? 371 : 470)
+      .frame(width: 510, height: reviewer == nil ? 518 : 617)
     #endif
   }
 }

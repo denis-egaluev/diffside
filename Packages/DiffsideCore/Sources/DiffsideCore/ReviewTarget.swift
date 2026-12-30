@@ -3,7 +3,8 @@ import Foundation
 // The editor and MCP use the same key. Git-backed versions keep the original format.
 extension Change {
   public func reviewVersion(root: String, ignore: Bool) -> String {
-    let fields: [Any] = [root, path, before, status, oldID, newID, oldMode, newMode, stamp, ignore]
+    var fields: [Any] = [root, path, before, status, oldID, newID, oldMode, newMode, stamp, ignore]
+    if repeatsBranchEdit == true { fields.append("unstaged") }
     let data = try? JSONSerialization.data(
       withJSONObject: fields, options: [.withoutEscapingSlashes])
     return String(decoding: data ?? Data(), as: UTF8.self)
@@ -78,9 +79,9 @@ extension ReviewAnchor {
       path: file.path, before: file.before,
       side: span.map { $0.old ? .old : .new } ?? (imagePoint == nil ? .file : .new),
       line: span?.last, excerpt: span?.excerpt, start: diff.start, end: diff.end,
-      working: diff.working,
+      working: file.working(in: diff),
       version: version, startLine: multi ? span?.first : nil,
-      endExcerpt: multi ? span?.lastText : nil, imagePoint: imagePoint)
+      endExcerpt: multi ? span?.lastText : nil, imagePoint: imagePoint, layer: file.layer)
   }
 
   public func matchedSpan(in patch: Patch) -> LineSpan? {
@@ -102,7 +103,8 @@ public struct ReviewTarget: Codable, Sendable {
   public static func resolve(
     worktree: String, base: String?, target: String?, mode: String?, commit: String?,
     path: String?, side: String?, line: Int?, startLine: Int?, pixel: (x: Int, y: Int)? = nil,
-    area: (width: Int, height: Int)? = nil, capture: ((PreviewImage) -> Void)? = nil
+    area: (width: Int, height: Int)? = nil, layer: String? = nil, includeUnstaged: Bool = true,
+    capture: ((PreviewImage) -> Void)? = nil
   ) throws -> Self {
     guard pixel != nil || area == nil else { throw Problem(String(localized: "Укажите координаты левого верхнего угла области в image_x и image_y.")) }
     let repo = try Repository(path: worktree)
@@ -133,15 +135,24 @@ public struct ReviewTarget: Codable, Sendable {
       revision = try repo.git.commit(commit)
     }
     let diff = try repo.compare(
-      base: from, target: to, mode: source, commit: revision, ignore: false)
+      base: from, target: to, mode: source, commit: revision, ignore: false, includeUnstaged: includeUnstaged)
     let scope = DiscussionScope(
       worktree: worktree, branch: repo.info.branch, base: from, target: to, commit: revision)
     var anchor: ReviewAnchor?
     if let path {
-      guard !path.hasPrefix("/"), !path.split(separator: "/").contains(".."),
-        let file = diff.files.first(where: { $0.path == path })
+      let candidates = diff.files.filter { $0.path == path }
+      guard !path.hasPrefix("/"), !path.split(separator: "/").contains(".."), !candidates.isEmpty
       else {
         throw Problem(String(localized: "Выберите изменённый файл и укажите путь от корня репозитория. После переименования используйте новый путь."))
+      }
+      let matches = candidates.filter { layer == nil || $0.layer?.rawValue == layer }
+      guard matches.count == 1, let file = matches.first else {
+        let choices = candidates.compactMap { $0.layer?.rawValue }.joined(separator: ", ")
+        if choices.isEmpty { throw Problem("This path has no separate layers. Omit layer or choose another path.") }
+        throw Problem("Choose the version of this path with layer. Available values: \(choices).")
+      }
+      guard file.status != "U" else {
+        throw Problem(String(localized: "Сначала разрешите конфликт в Git и обновите сравнение (⌘R)."))
       }
       var span: LineSpan?
       var point: ImagePoint?
@@ -186,7 +197,7 @@ public struct ReviewTarget: Codable, Sendable {
       anchor = ReviewAnchor.make(
         file: file, diff: diff, version: file.reviewVersion(root: worktree, ignore: false),
         span: span, imagePoint: point)
-    } else if line != nil || startLine != nil || side != nil || pixel != nil {
+    } else if line != nil || startLine != nil || side != nil || pixel != nil || layer != nil {
       throw Problem(String(localized: "В поле path укажите путь к изменённому файлу от корня репозитория."))
     }
     return Self(scope: scope, mode: source, start: diff.start, end: diff.end, anchor: anchor)

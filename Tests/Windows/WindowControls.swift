@@ -24,6 +24,15 @@ struct WindowControls {
     find { $0.accessibilityIdentifier?() == id }
   }
 
+  func toggleUnstaged() async throws {
+    let frame = try await checks.stableFrame {
+      guard let marker = view(UnstagedToggleMarker.Marker.self) else { return nil }
+      return marker.convert(marker.bounds, to: nil)
+    }
+    try await prepareWindow()
+    try checks.click(NSPoint(x: frame.maxX - 18, y: frame.midY), in: window)
+  }
+
   func waitFor(
     _ id: String, replacing previous: String? = nil, file: String = #fileID, line: Int = #line
   ) async throws {

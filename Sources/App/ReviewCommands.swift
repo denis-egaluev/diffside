@@ -111,18 +111,18 @@ struct ReviewCommands: Commands {
         Button("Комментарий к файлу") { m.newComment() }
           .accessibilityIdentifier("review.comment")
           .keyboardShortcut("m", modifiers: [.command, .shift])
-          .disabled(m.current == nil || m.pending != nil)
+          .disabled(!m.canReviewPreview)
         Divider()
         Button("Следующий файл") { m.advance(1) }.keyboardShortcut("]")
         Button("Предыдущий файл") { m.advance(-1) }.keyboardShortcut("[")
         Button("Поставить или снять отметку «Просмотрено»") { m.mark() }.keyboardShortcut(.return)
           .disabled(
-            m.discussions.inline
+            !m.canReviewPreview || m.discussions.inline
               || (m.discussions.visible
                 && (m.discussions.composing != nil || m.discussions.selected != nil))
           )
         Button("Отметить и открыть следующий файл") { m.mark(advance: true) }.keyboardShortcut(
-          .return, modifiers: [.command, .shift])
+          .return, modifiers: [.command, .shift]).disabled(!m.canReviewPreview)
         Divider()
         Button("Следующий блок изменений") { m.navigator.jump(1) }.keyboardShortcut("g").disabled(
           m.patch.hunks.count < 2)

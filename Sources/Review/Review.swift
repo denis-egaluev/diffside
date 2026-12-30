@@ -9,16 +9,18 @@ enum Scope: String {
   case all, branch, local
 }
 
-// A staged deletion and its untracked replacement share a path. Prefer the
-// selected row when both exist, but follow the path when a file is staged.
+// Prefer the same version of a partially staged path. If it disappears,
+// follow the path as edits move between the working tree and the index.
 private struct SelectedFile {
   let path: String
   let untracked: Bool
+  let layer: Change.Layer?
 
   func index(in files: [Change]) -> Int? {
     guard let first = files.firstIndex(where: { $0.path == path }) else { return nil }
-    if files[first].untracked == untracked { return first }
-    return files.firstIndex { $0.path == path && $0.untracked == untracked } ?? first
+    if files[first].untracked == untracked && files[first].layer == layer { return first }
+    return files.firstIndex { $0.path == path && $0.untracked == untracked && $0.layer == layer }
+      ?? files.firstIndex { $0.path == path && $0.untracked == untracked } ?? first
   }
 }
 
@@ -65,7 +67,7 @@ final class Review: Identifiable {
     let bookmark = pending == nil ? readingPosition : nil
     return SavedTab(
       scope: scope, mode: self.scope.rawValue, ignore: ignore, file: file?.path,
-      fileUntracked: file?.untracked,
+      fileUntracked: file?.untracked, fileLayer: file?.layer,
       options: prefs, imageMode: imageMode, visited: visited, bookmark: bookmark,
       version: bookmark == nil ? nil : positionKey, dividerPosition: dividerPosition,
       editorOwner: discussions.owner, customTitle: customTitle, reviewFilter: reviewFilter)
@@ -76,11 +78,15 @@ final class Review: Identifiable {
       updateSearch()
       indexByPath.removeAll(keepingCapacity: true)
       if let diff {
-        for (index, change) in diff.files.enumerated() { indexByPath[change.path] = index }
+        for (index, change) in diff.files.enumerated() {
+          indexByPath[change.path, default: []].append(index)
+        }
       }
     }
   }
   var preview: DiffsideCore.Preview?
+  private var previewFailed = false
+  var canReviewPreview: Bool { !busy && pending == nil && preview != nil && !previewFailed }
   var patch = Patch("", split: false)
   var selection: Int?
   private(set) var pending: Int?
@@ -89,7 +95,8 @@ final class Review: Identifiable {
   private var requestedFile: Int? { pending ?? selection }
   private var selectedFile: SelectedFile? {
     guard let index = requestedFile, files.indices.contains(index) else { return lastFile }
-    return SelectedFile(path: files[index].path, untracked: files[index].untracked)
+    let file = files[index]
+    return SelectedFile(path: file.path, untracked: file.untracked, layer: file.layer)
   }
   var highlighted: Int? { selectedFolder == nil ? requestedFile : nil }
   var selectedFolderRow: Int? {
@@ -160,9 +167,15 @@ final class Review: Identifiable {
   func setScope(_ value: Scope) {
     guard !busy, canChooseScope, scope != value else { return }
     discussions.afterSaving { [self] in
-      scope = value
-      compare(keep: true)
+      compare(keep: true, switchingTo: value)
     }
+  }
+
+  func applyUnstagedPreference() {
+    guard repo != nil, includesLocal, !busy else { return }
+    // The discussion board and draft owner stay the same. A preference
+    // change must not depend on a pending checkpoint or submission.
+    compare(keep: true)
   }
 
   var target = "HEAD"
@@ -188,6 +201,18 @@ final class Review: Identifiable {
 
   // Count matches before folding folders. The progress bar still covers the full comparison.
   func count(for choice: FileReviewFilter) -> Int {
+    if fileCount < files.count {
+      return indexByPath.values.count { parts in
+        guard let first = parts.first, searchMatches?.contains(first) != false else { return false }
+        switch choice {
+        case .all: return true
+        case .unreviewed: return !parts.allSatisfy(reviewed.contains)
+        case .changed: return parts.contains(where: changedSinceReview.contains)
+        case .neverReviewed:
+          return !parts.contains(where: changedSinceReview.contains) && !parts.allSatisfy(reviewed.contains)
+        }
+      }
+    }
     let total = searchMatches?.count ?? files.count
     if choice == .all { return total }
     let done = searchMatches.map { reviewed.intersection($0).count } ?? reviewed.count
@@ -215,12 +240,10 @@ final class Review: Identifiable {
     }
   }
   private(set) var listRevision = 0
-  var rows = [FileRow]() {
-    didSet {
-      visible = rows.compactMap(\.index)
-      listRevision += 1
-    }
+  private(set) var rows = [FileRow]() {
+    didSet { listRevision += 1 }
   }
+  private(set) var reviewedFileCount = 0
   private(set) var reviewed = Set<Int>()
   private(set) var changedSinceReview = Set<Int>()
   private(set) var progressByFolder = [String: FolderProgress]()
@@ -246,11 +269,55 @@ final class Review: Identifiable {
   }
 
   func matches(_ anchor: ReviewAnchor) -> Bool {
-    guard diff != nil, let i = indexByPath[anchor.path], keys.indices.contains(i)
-    else {
-      return false
+    indexByPath[anchor.path]?.contains { matches(anchor, at: $0) } == true
+  }
+
+  func fileIndex(for anchor: ReviewAnchor) -> Int? {
+    guard let candidates = indexByPath[anchor.path] else { return nil }
+    if let exact = candidates.first(where: { matches(anchor, at: $0) }) { return exact }
+    if let layer = anchor.layer { return candidates.first { files[$0].layer == layer } }
+    if includesLocal && !library.includeUnstaged && anchor.working { return nil }
+    return candidates.first { files[$0].layer == nil } ?? candidates.first
+  }
+
+  var fileCount: Int {
+    // Observe the comparison even though the path lookup is a private cache.
+    diff == nil ? 0 : indexByPath.count
+  }
+
+  private func countReviewedFiles() -> Int {
+    if fileCount == files.count { return reviewed.count }
+    return indexByPath.values.count { $0.allSatisfy(reviewed.contains) }
+  }
+
+  // Review and keyboard navigation operate on individual diffs. The sidebar
+  // groups the parts left by the file filters, including their line counts.
+  func parts(at index: Int) -> [Int] {
+    guard files.indices.contains(index), let parts = indexByPath[files[index].path],
+      parts.count > 1 else { return [index] }
+    switch reviewFilter {
+    case .all: return parts
+    case .changed: return parts.filter { changedSinceReview.contains($0) || $0 == index }
+    case .unreviewed, .neverReviewed: return parts.filter { !reviewed.contains($0) || $0 == index }
     }
-    return matches(anchor, at: i)
+  }
+
+  func fileSummary(at index: Int) -> Change {
+    var file = files[index]
+    for other in parts(at: index) where other != index {
+      file.added += files[other].added
+      file.removed += files[other].removed
+      if file.status == "D" || files[other].status == "D" { file.status = "M" }
+    }
+    return file
+  }
+
+  func hasUnreadReply(at index: Int) -> Bool {
+    let path = files[index].path
+    guard discussions.unreadPaths.contains(path) else { return false }
+    return discussions.threads.contains {
+      discussions.unread.contains($0.id) && $0.anchor.path == path && fileIndex(for: $0.anchor) == index
+    }
   }
 
   private func matches(_ anchor: ReviewAnchor, at index: Int) -> Bool {
@@ -270,6 +337,7 @@ final class Review: Identifiable {
     let progress = current
       ? snapshot.progress : ReviewProgress(versions, marks: library.value.marks, keys: keys)
     reviewed = progress.reviewed
+    reviewedFileCount = countReviewedFiles()
     changedSinceReview = progress.changed
     progressByFolder = current
       ? snapshot.folders : FolderProgress.counts(for: files.lazy.map(\.path), reviewed: reviewed)
@@ -287,6 +355,7 @@ final class Review: Identifiable {
     let next = ReviewProgress(versions, marks: library.value.marks, keys: keys)
     guard next.reviewed != reviewed || next.changed != changedSinceReview else { return }
     reviewed = next.reviewed
+    reviewedFileCount = countReviewedFiles()
     changedSinceReview = next.changed
     progressByFolder = FolderProgress.counts(for: files.lazy.map(\.path), reviewed: reviewed)
     if reviewFilter != .all { rebuildList() }
@@ -312,9 +381,10 @@ final class Review: Identifiable {
 
   @ObservationIgnored private var keys = [String]()
   @ObservationIgnored private var versions = [ReviewVersion]()
-  @ObservationIgnored private var indexByPath = [String: Int]()
+  @ObservationIgnored private var indexByPath = [String: [Int]]()
   @ObservationIgnored private var generation = 0
   @ObservationIgnored private var positions = [String: ReadingPosition]()
+  @ObservationIgnored private var sourcePlaces = [Scope: (file: SelectedFile?, bookmarks: Set<String>)]()
   @ObservationIgnored private var lastFile: SelectedFile?
   @ObservationIgnored private var cache = PreviewCache()
   private let reader = PreviewReader()
@@ -383,6 +453,15 @@ final class Review: Identifiable {
       let position = scroll.position(for: revision)
     else { return }
     positions[key] = position
+  }
+
+  // Keep one position per version, even if several sources share the diff.
+  // A refresh may discard old versions only when no other source needs them.
+  private func prunePositions() {
+    guard !positions.isEmpty else { return }
+    var retained = Set(keys)
+    for place in sourcePlaces.values { retained.formUnion(place.bookmarks) }
+    positions = positions.filter { retained.contains($0.key) }
   }
 
   @ObservationIgnored var requestedAnchor: ReviewAnchor?
@@ -502,7 +581,7 @@ final class Review: Identifiable {
       if showBranch != nil { return String(localized: "Проверка на паузе · выбор ветки") }
     }
     if let lastUpdate { return lastUpdate }
-    if let remote = [target, base].first(where: { $0.hasPrefix("refs/remotes/") }) {
+    if includesCommits, let remote = [target, base].first(where: { $0.hasPrefix("refs/remotes/") }) {
       return String(localized: "Локальная копия \(ref(remote))")
     }
     return nil
@@ -531,6 +610,7 @@ final class Review: Identifiable {
     guard canRefreshInBackground, let old = repo, let previous = diff else { return }
     let ticket = generation
     let source = scope.rawValue
+    let includeUnstaged = library.includeUnstaged
     let (b, t, c, w) = (base, target, commit, ignore)
     func valid() -> Bool { ticket == generation && canRefreshInBackground && !Task.isCancelled }
     do {
@@ -542,7 +622,8 @@ final class Review: Identifiable {
           t == "HEAD" || fresh.info.refs.contains(where: { $0.ref == t })
         else { return (fresh, nil as Comparison?, nil as GitIdentity?) }
         let next = try fresh.compare(
-          base: b, target: t, mode: source, commit: c, ignore: w, previous: previous)
+          base: b, target: t, mode: source, commit: c, ignore: w, includeUnstaged: includeUnstaged,
+          previous: previous)
         return (fresh, next, GitIdentity.read(fresh.git))
       }.value
       guard valid() else { return }
@@ -566,7 +647,7 @@ final class Review: Identifiable {
       let originalRevision = revision
       let previousFile = selectedFile
       let retained = previousFile?.index(in: result.files)
-      let unchanged = retained.map { result.files[$0] == current && preview != nil } ?? false
+      let unchanged = retained.map { result.files[$0] == current && canReviewPreview } ?? false
       let destination = DiscussionScope(
         worktree: updated.info.path, branch: updated.info.branch, base: b, target: t, commit: c)
       let marks = library.value.marks
@@ -575,14 +656,16 @@ final class Review: Identifiable {
       }.value
       let stamps = snapshot.keys
       var prepared: PreparedPreview?
+      var failed = false
       if !unchanged, let retained {
         let file = result.files[retained]
-        let key = PreviewSource(file, root: updated.git.root, working: result.working)
+        let key = PreviewSource(file, root: updated.git.root, working: file.working(in: result))
         do {
           prepared = try await reader.load(
             file, repo: updated, diff: result, context: contextSize,
             ignore: w, split: prefs.split && !file.oneSided, source: key, cached: nil)
         } catch {
+          failed = true
           prepared = PreparedPreview(
             DiffsideCore.Preview(note: error.localizedDescription), split: prefs.split && !file.oneSided,
             source: nil)
@@ -604,8 +687,7 @@ final class Review: Identifiable {
       diff = result
       totals = result.files.reduce((0, 0)) { ($0.0 + $1.added, $0.1 + $1.removed) }
       apply(snapshot, marks: marks)
-      let currentKeys = Set(stamps)
-      positions = positions.filter { currentKeys.contains($0.key) }
+      prunePositions()
       if let retained, unchanged {
         selection = retained
         prepareFiles(near: retained, in: result, repo: updated)
@@ -615,7 +697,7 @@ final class Review: Identifiable {
         if let retained, let prepared {
           if let position { positions[stamps[retained]] = position }
           cache.put(prepared, at: retained)
-          display(prepared, at: retained)
+          display(prepared, at: retained, failed: failed)
           prepareFiles(near: retained, in: result, repo: updated)
         } else {
           lastFile = previousFile
@@ -664,7 +746,10 @@ final class Review: Identifiable {
     filter = ""
   }
 
-  private func compare(keep: Bool = false, request: ReviewTarget? = nil, restoring: SavedTab? = nil) {
+  private func compare(
+    keep: Bool = false, request: ReviewTarget? = nil, restoring: SavedTab? = nil,
+    switchingTo next: Scope? = nil
+  ) {
     guard let repo else { return }
     refreshIssue = nil
     generation += 1
@@ -674,13 +759,23 @@ final class Review: Identifiable {
       lastFile = selectedFile
     } else {
       positions.removeAll()
+      sourcePlaces.removeAll()
       lastFile = nil
+    }
+    // Follow a partially staged path across sources. Identical diffs share
+    // the latest position. Different versions keep their own bookmarks.
+    var fallback: SelectedFile?
+    if let next {
+      let bookmarks = positions.isEmpty ? Set<String>() : Set(positions.keys).intersection(keys)
+      sourcePlaces[scope] = (lastFile, bookmarks)
+      fallback = sourcePlaces.removeValue(forKey: next)?.file
+      scope = next
     }
     requestedAnchor = nil
     // A link may refer to a context row. Keep the saved context preference untouched.
     navigationContext = request?.anchor?.line != nil && prefs.context == 0 ? 3 : nil
     let previous = restoring?.file.map {
-      SelectedFile(path: $0, untracked: restoring?.fileUntracked == true)
+      SelectedFile(path: $0, untracked: restoring?.fileUntracked == true, layer: restoring?.fileLayer)
     } ?? lastFile
     let previousFolder = keep ? selectedFolder : nil
     selectedFolder = nil
@@ -690,6 +785,7 @@ final class Review: Identifiable {
     let t = target
     let c = commit
     let m = scope.rawValue
+    let includeUnstaged = library.includeUnstaged
     let w = ignore
     let destination = DiscussionScope(
       worktree: repo.info.path, branch: repo.info.branch, base: b, target: t, commit: c)
@@ -702,8 +798,10 @@ final class Review: Identifiable {
     patch = Patch("", split: false)
     navigator.reset()
     reviewed = []
+    reviewedFileCount = 0
     changedSinceReview = []
     progressByFolder = [:]
+    visible = []
     rows = []
     if !keep {
       clearFilter()
@@ -715,7 +813,8 @@ final class Review: Identifiable {
         let (result, snapshot, counts) = try await Task.detached(
           priority: .userInitiated
         ) {
-          let result = try repo.compare(base: b, target: t, mode: m, commit: c, ignore: w)
+          let result = try repo.compare(
+            base: b, target: t, mode: m, commit: c, ignore: w, includeUnstaged: includeUnstaged)
           let counts = result.files.reduce((0, 0)) { ($0.0 + $1.added, $0.1 + $1.removed) }
           let snapshot = FileVersions(
             result.files, scope: destination, mode: m, ignore: w, marks: savedMarks)
@@ -724,21 +823,21 @@ final class Review: Identifiable {
         guard ticket == generation else { return }
         await discussions.attach(destination)
         guard ticket == generation else { return }
+        if includesLocal && includeUnstaged != library.includeUnstaged {
+          compare(keep: true, request: request, restoring: restoring)
+          return
+        }
         diff = result
         checkedAt = Date()
         totals = counts
         apply(snapshot, marks: savedMarks, opening: true)
-        if !positions.isEmpty && !files.isEmpty {
-          let currentKeys = Set(keys)
-          positions = positions.filter { currentKeys.contains($0.key) }
-        }
+        if !files.isEmpty { prunePositions() }
         busy = false
         let prior: Int?
         if let anchor = request?.anchor {
-          prior = files.indices.first { files[$0].path == anchor.path && keys[$0] == anchor.version }
-            ?? files.firstIndex { $0.path == anchor.path }
+          prior = fileIndex(for: anchor)
         } else {
-          prior = previous?.index(in: files)
+          prior = previous?.index(in: files) ?? fallback?.index(in: files)
         }
         if let prior, let mark = restoring?.bookmark, restoring?.version == keys[prior] {
           positions[keys[prior]] = mark
@@ -826,7 +925,7 @@ final class Review: Identifiable {
     let context = contextSize
     let ignore = ignore
     let split = prefs.split && !file.oneSided
-    let source = PreviewSource(file, root: repo.git.root, working: diff.working)
+    let source = PreviewSource(file, root: repo.git.root, working: file.working(in: diff))
     let cached = cache.get(index, source: source)
     if let cached, cached.split == split {
       display(cached, at: index)
@@ -845,18 +944,18 @@ final class Review: Identifiable {
         await self.finish(prepared, at: index)
       } catch {
         let message = DiffsideCore.Preview(note: error.localizedDescription)
-        await self.finish(PreparedPreview(message, split: split, source: nil), at: index)
+        await self.finish(PreparedPreview(message, split: split, source: nil), at: index, failed: true)
       }
     }
   }
 
-  private func finish(_ item: PreparedPreview, at index: Int) {
+  private func finish(_ item: PreparedPreview, at index: Int, failed: Bool = false) {
     guard !Task.isCancelled, pending == index else { return }
     cache.put(item, at: index)
-    display(item, at: index)
+    display(item, at: index, failed: failed)
   }
 
-  private func display(_ item: PreparedPreview, at index: Int) {
+  private func display(_ item: PreparedPreview, at index: Int, failed: Bool = false) {
     rememberPosition()
     if selection != index {
       navigator.reset()
@@ -868,6 +967,7 @@ final class Review: Identifiable {
       picture = PicturePresentation()
     }
     preview = item.data
+    previewFailed = failed
     if hasPicture { finding = false }
     revision += 1
     tabs?.save()
@@ -884,7 +984,7 @@ final class Review: Identifiable {
     var relocated = ReviewAnchor(
       path: current.path, before: current.before, side: anchor.side,
       line: range.upperBound, excerpt: anchor.excerpt, start: diff.start, end: diff.end,
-      working: diff.working, version: version)
+      working: current.working(in: diff), version: version)
     relocated.startLine = range.count == 1 ? nil : range.lowerBound
     relocated.endExcerpt = anchor.endExcerpt
     if let canvas = navigator.canvas, canvas.showComment(relocated, highlight: true) { return }
@@ -938,7 +1038,8 @@ final class Review: Identifiable {
   }
 
   func chooseRow(_ row: FileRow) {
-    if let i = row.index {
+    if let first = row.index {
+      let i = parts(at: first).first { !reviewed.contains($0) } ?? first
       guard highlighted != i else { return }
       if i == selection && pending == nil && preview != nil {
         selectedFolder = nil
@@ -991,14 +1092,31 @@ final class Review: Identifiable {
 
   func rebuildList() {
     preparedArea.removeAll()
-    rows = FileRow.build(
+    // Keep the two queues disjoint. Only a previously reviewed part
+    // belongs in Changed. Offer its new siblings after that part is done.
+    var changed = changedSinceReview
+    if fileCount < files.count && reviewFilter == .neverReviewed {
+      for index in changedSinceReview {
+        for other in indexByPath[files[index].path] ?? [] where !reviewed.contains(other) {
+          changed.insert(other)
+        }
+      }
+    }
+    let matches = FileRow.build(
       paths: files.map(\.path), tree: prefs.tree, matches: searchMatches, reviewed: reviewed,
-      changed: changedSinceReview, reviewFilter: reviewFilter,
+      changed: changed, reviewFilter: reviewFilter,
       folded: filter.isEmpty ? folded : foldedSearchResults)
+    visible = matches.compactMap(\.index)
+    if fileCount < files.count {
+      var included = Set<String>()
+      rows = matches.filter { $0.index == nil || included.insert($0.path).inserted }
+    } else {
+      rows = matches
+    }
     if selectedFolder != nil && selectedFolderRow == nil { selectedFolder = nil }
   }
   func mark(advance: Bool = false) {
-    guard pending == nil, let i = selection, keys.indices.contains(i), preview != nil else {
+    guard canReviewPreview, let i = selection, keys.indices.contains(i) else {
       return
     }
     guard files[i].canMarkReviewed else {
@@ -1007,6 +1125,8 @@ final class Review: Identifiable {
     }
     let pos = visible.firstIndex(of: i) ?? 0
     let key = versions[i]
+    let parts = indexByPath[files[i].path] ?? [i]
+    let wasComplete = parts.allSatisfy(reviewed.contains)
     let wasViewed = viewed
     var evicted = false
     if viewed && !advance {
@@ -1017,9 +1137,12 @@ final class Review: Identifiable {
       changedSinceReview.remove(i)
       evicted = library.value.mark(key, viewed: true)
     }
-    if wasViewed != viewed {
+    let complete = parts.allSatisfy(reviewed.contains)
+    if wasComplete != complete {
+      let delta = complete ? 1 : -1
+      reviewedFileCount += delta
       for folder in FolderProgress.parents(of: files[i].path) {
-        progressByFolder[folder]?.viewed += viewed ? 1 : -1
+        progressByFolder[folder]?.viewed += delta
       }
     }
     if evicted { syncMarks() }
@@ -1036,7 +1159,7 @@ final class Review: Identifiable {
     if let index = highlighted, let pos = list.firstIndex(of: index) {
       select(list[(pos + direction + list.count) % list.count])
     } else if let folder = selectedFolderRow {
-      let before = rows[..<folder].lazy.compactMap(\.index).count
+      let before = rows[..<folder].compactMap(\.index).reduce(0) { $0 + parts(at: $1).count }
       select(list[(before + (direction > 0 ? 0 : -1) + list.count) % list.count])
     } else {
       select(list[direction > 0 ? 0 : list.count - 1])

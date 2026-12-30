@@ -11,6 +11,13 @@ struct TabCloseMarker: NSViewRepresentable {
   func updateNSView(_ view: Marker, context: Context) {}
 }
 
+// The grouped settings form can omit its switches from in-process AX.
+struct UnstagedToggleMarker: NSViewRepresentable {
+  final class Marker: NSView {}
+  func makeNSView(context: Context) -> Marker { Marker() }
+  func updateNSView(_ view: Marker, context: Context) {}
+}
+
 // Command-line drivers are opt-in. The Xcode test bundles start their own scenarios.
 @MainActor
 func runTestDriver() async {

@@ -130,7 +130,14 @@ struct Plan: Encodable {
       }
     }
     paths["staged"] = try changed(["--cached", head])
-    paths["unstaged"] = try changed([])
+    // With index refresh disabled, --name-only reports files that were
+    // merely resaved. Numstat drops these and keeps mode-only changes.
+    let rows = try git.diff([], flags: ["--numstat", "-z", "--no-renames"]).fields
+    paths["unstaged"] = try rows.map { row in
+      let parts = row.split(separator: "\t", maxSplits: 2, omittingEmptySubsequences: false)
+      guard parts.count == 3 else { throw Problem("Unexpected Git numstat output.") }
+      return String(parts[2])
+    }
     paths["untracked"] = try git.run(["ls-files", "-z", "--others", "--exclude-standard"]).fields
     if !(try git.run(["ls-files", "-z", "--unmerged"])).isEmpty {
       gaps.append("Resolve unmerged paths before relying on this plan.")

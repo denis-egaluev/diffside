@@ -104,6 +104,19 @@ class Planner(Fixture):
         self.assertEqual(checks, ["docs", "targets", "quick", "mcp", "windows", "previews-ru", "visual", "scale", "release"])
         self.assertTrue(all(c["requires"] and c["effects"] and c["reasons"] for c in plan["checks"]))
 
+    def test_resave_skipped_without_refreshing_index_or_losing_mode_changes(self):
+        executable = "Sources/Review/Tab\tName.swift"
+        self.write(executable, "example")
+        self.git("add", executable)
+        self.git("commit", "-qm", "example")
+        self.write("replacement", "old")
+        (self.root / "replacement").replace(self.root / "README.md")
+        (self.root / executable).chmod(0o755)
+        before = self.snapshot()
+        plan = self.verify("plan", "--local")
+        self.assertEqual(plan["paths"]["unstaged"], [executable])
+        self.assertEqual(self.snapshot(), before)
+
     def test_missing_base_keeps_local_obligations_visible(self):
         self.write("MCP/Reader.swift")
         plan = self.verify("plan", status=2)

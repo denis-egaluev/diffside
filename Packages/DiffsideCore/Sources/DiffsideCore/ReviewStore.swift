@@ -55,6 +55,7 @@ public struct ReviewAnchor: Codable, Equatable, Sendable {
   public let end: String
   public let working: Bool
   public let version: String
+  public let layer: Change.Layer?
   // line is the inclusive end. Older single-line threads have neither of these fields.
   public var startLine: Int?
   public var endExcerpt: String?
@@ -86,7 +87,7 @@ public struct ReviewAnchor: Codable, Equatable, Sendable {
   public init(
     path: String, before: String, side: Side, line: Int?, excerpt: String?, start: String,
     end: String, working: Bool, version: String, startLine: Int? = nil,
-    endExcerpt: String? = nil, imagePoint: ImagePoint? = nil
+    endExcerpt: String? = nil, imagePoint: ImagePoint? = nil, layer: Change.Layer? = nil
   ) {
     self.path = path
     self.before = before
@@ -97,6 +98,7 @@ public struct ReviewAnchor: Codable, Equatable, Sendable {
     self.end = end
     self.working = working
     self.version = version
+    self.layer = layer
     self.startLine = startLine
     self.endExcerpt = endExcerpt
     self.imagePoint = imagePoint

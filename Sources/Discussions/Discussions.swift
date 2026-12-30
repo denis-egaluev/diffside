@@ -617,7 +617,7 @@ extension Review {
   }
 
   func newComment(_ span: LineSpan? = nil, extending: Bool = false, at point: ImagePoint? = nil) {
-    guard let current, let diff, let version = currentVersion, !busy, pending == nil else { return }
+    guard let current, let diff, let version = currentVersion, canReviewPreview else { return }
     if let point {
       guard span == nil, let new = picture.pair?.new, point.belongs(to: new) else { return }
     }
@@ -651,7 +651,7 @@ extension Review {
     picture.placing = false
     discussions.show(thread)
     guard discussions.selected == thread.id, !busy,
-      let index = files.firstIndex(where: { $0.path == thread.anchor.path })
+      let index = fileIndex(for: thread.anchor)
     else { return }
     if index == selection && pending == nil && selectedFolder == nil {
       jumpToComment(thread.anchor)

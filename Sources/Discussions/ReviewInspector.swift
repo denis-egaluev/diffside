@@ -100,7 +100,7 @@ struct ReviewInspector: View {
       return
     }
     board.restoreDraft(draft)
-    if let idx = m.files.firstIndex(where: { $0.path == draft.anchor.path }) {
+    if let idx = m.fileIndex(for: draft.anchor) {
       m.select(idx)
     }
   }
@@ -143,7 +143,7 @@ struct ReviewInspector: View {
             Image(systemName: "square.and.pencil")
           }
           .help(m.hasPicture ? String(localized: "Комментарий к изображению  ⇧⌘M") : String(localized: "Комментарий к файлу  ⇧⌘M"))
-          .disabled(m.current == nil || m.pending != nil)
+          .disabled(!m.canReviewPreview)
         }
         Button {
           board.showGuide.toggle()
@@ -263,7 +263,7 @@ struct ReviewInspector: View {
               .multilineTextAlignment(.center).foregroundStyle(.secondary)
               .fixedSize(horizontal: false, vertical: true)
               Button(m.hasPicture ? String(localized: "Комментарий к изображению целиком") : String(localized: "Комментарий к файлу")) { m.newComment() }
-                .disabled(m.current == nil || m.pending != nil)
+                .disabled(!m.canReviewPreview)
             }
           }.padding(20)
           Spacer()

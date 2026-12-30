@@ -90,6 +90,42 @@ case "$1" in
     cp ../after-4096.png Preview.png
     git commit -qam pixel
     ;;
+  index)
+    git init -q -b main "$temp/ReaderKit"
+    cd "$temp/ReaderKit"
+    git config --local user.name "Alex Morgan"
+    git config --local user.email "alex@example.invalid"
+    mkdir Sources Tests
+    cat > Sources/ReadingTime.swift <<'SWIFT'
+struct ReadingTime {
+  let words: Int
+
+  var minutes: Int {
+    words / 200
+  }
+
+  var label: String {
+    "\(minutes) min"
+  }
+}
+SWIFT
+    echo 'let wordsPerMinute = 200' > Sources/Defaults.swift
+    git add .
+    git commit -qm base
+    git switch -qc reading-time
+    sed -i '' -e 's|words / 200|max(1, (words + 199) / 200)|' Sources/ReadingTime.swift
+    git add Sources/ReadingTime.swift
+    git show HEAD:Sources/ReadingTime.swift > Sources/ReadingTime.swift
+    ;;
+  partial)
+    cd "$temp/ReaderKit"
+    git rm -q Sources/Defaults.swift
+    echo '#expect(ReadingTime(words: 1).minutes == 1)' > Tests/ReadingTimeTests.swift
+    git add Tests/ReadingTimeTests.swift
+    git show :Sources/ReadingTime.swift | sed -e 's/199/249/' -e 's/200/250/' > Sources/ReadingTime.swift
+    echo '#expect(ReadingTime(words: 250).minutes == 1)' >> Tests/ReadingTimeTests.swift
+    echo 'let shortRead = ReadingTime(words: 125)' > Sources/Preview.swift
+    ;;
   windows)
     work="$temp/work"
     git init -q -b main "$work"

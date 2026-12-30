@@ -25,7 +25,9 @@ struct CoreTests {
       worktree: root.path, branch: repo.info.branch, base: "", target: "HEAD", commit: "")
     func keys() throws -> [ReviewVersion] {
       let diff = try repo.compare(base: "", target: "HEAD", mode: "local", commit: "", ignore: false)
-      let files = try paths.map { path in try #require(diff.files.first { $0.path == path }) }
+      let files = try paths.map { path in
+        try #require(diff.files.first { $0.path == path && $0.working(in: diff) })
+      }
       let (keys, versions) = ReviewVersion.identify(files, scope: scope, mode: "local", ignore: false)
       for (file, key) in zip(files, keys) {
         #expect(key != file.reviewVersion(root: root.path, ignore: true))
@@ -66,18 +68,21 @@ struct CoreTests {
     let repo = try Repository(path: fixture.folder.path)
     let scope = DiscussionScope(
       worktree: repo.info.path, branch: "main", base: "HEAD", target: "HEAD", commit: "")
-    func version() throws -> ReviewVersion {
+    func versions() throws -> [ReviewVersion] {
       let diff = try repo.compare(base: "HEAD", target: "HEAD", mode: "local", commit: "", ignore: false)
-      let result = ReviewVersion.identify(diff.files, scope: scope, mode: "local", ignore: false)
-      return try #require(result.versions.first)
+      return ReviewVersion.identify(diff.files, scope: scope, mode: "local", ignore: false).versions
     }
-    let original = try version()
+    var history = Preferences()
+    history.mark(try #require(try versions().first), viewed: true)
     _ = try git.run(["add", "--", path])
-    #expect(try version() == original)
+    let staged = try versions()
+    #expect(ReviewProgress(staged, marks: history.marks).reviewed == [0])
     try Data("let value = 43\n".utf8).write(to: file)
-    #expect(try version() != original)
+    let partial = try versions()
+    #expect(partial.count == 2 && partial.first == staged.first)
+    #expect(ReviewProgress(partial, marks: history.marks).reviewed == [0])
     try Data("let value = 42\n".utf8).write(to: file)
-    #expect(try version() == original)
+    #expect(try versions() == staged)
   }
 
   @Test("A deletion and untracked replacement with the same path have independent marks")
@@ -182,7 +187,8 @@ struct CoreTests {
     let fixture = try Fixtures("git")
     defer { fixture.remove() }
     let repo = try Repository(path: fixture.folder.appendingPathComponent("repo").path)
-    let local = try repo.compare(base: "", target: "HEAD", mode: "local", commit: "", ignore: false)
+    let local = try repo.compare(
+      base: "", target: "HEAD", mode: "local", commit: "", ignore: false)
     let branch = try repo.compare(
       base: repo.info.base, target: "HEAD", mode: "branch", commit: "", ignore: false)
     let all = try repo.compare(
@@ -193,8 +199,8 @@ struct CoreTests {
     let noSpaces = try repo.compare(
       base: "", target: "HEAD", mode: "local", commit: "", ignore: true)
     func paths(_ diff: Comparison) -> Set<String> { Set(diff.files.map(\.path)) }
-    func preview(_ diff: Comparison, _ path: String) throws -> Preview {
-      guard let f = diff.files.first(where: { $0.path == path }) else {
+    func preview(_ diff: Comparison, _ path: String, _ layer: Change.Layer? = nil) throws -> Preview {
+      guard let f = diff.files.first(where: { $0.path == path && (layer == nil || $0.layer == layer) }) else {
         throw Problem("Missing \(path): \(paths(diff))")
       }
       return try repo.preview(f, in: diff, context: 3, ignore: false)
@@ -222,11 +228,14 @@ struct CoreTests {
     try #require(paths(noSpaces) == paths(local).subtracting(["space.txt"]), "ignore whitespace")
     try #require(paths(all) == paths(local).union(paths(branch)), "all paths")
     try #require(
-      try preview(all, "value.swift").patch.contains("-let value = 0\n+let value = 3"),
-      "all comparison")
-    try #require(
-      try preview(local, "value.swift").patch.contains("-let value = 1\n+let value = 3"),
-      "working comparison")
+      try preview(all, "value.swift", .commits).patch.contains("-let value = 0\n+let value = 1"),
+      "branch part of the full comparison")
+    for diff in [all, local] {
+      try #require(
+        try preview(diff, "value.swift", .staged).patch.contains("-let value = 1\n+let value = 2"))
+      try #require(
+        try preview(diff, "value.swift", .unstaged).patch.contains("-let value = 2\n+let value = 3"))
+    }
     try #require(
       try preview(branch, "value.swift").patch.contains("+let value = 1"), "branch comparison")
     try #require(try preview(local, "staged.txt").patch.contains("+staged"), "index")
@@ -252,7 +261,7 @@ struct CoreTests {
       var cache = PreviewCache()
       cache.merge(batch)
       for (index, file) in comparison.files.enumerated() where !file.binary && !file.untracked {
-        let version = PreviewSource(file, root: repo.git.root, working: comparison.working)
+        let version = PreviewSource(file, root: repo.git.root, working: file.working(in: comparison))
         if file.path == "tab\tfile" {
           try #require(cache.get(index, source: version) == nil, "quoted path uses single reader")
           try #require(
@@ -274,7 +283,7 @@ struct CoreTests {
     try #require(
       try repo.preload(all, context: 1_000_000, ignore: false, split: false).isEmpty,
       "no eager full-file diffs")
-    let index = all.files.firstIndex(where: { $0.path == "value.swift" })!
+    let index = all.files.firstIndex(where: { $0.path == "literal*" })!
     let file = all.files[index]
     let value = repo.git.root.appendingPathComponent(file.path)
     let original = try Data(contentsOf: value)
