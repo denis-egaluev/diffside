@@ -20,6 +20,8 @@ enum Risk: String, CaseIterable {
     }
     if path == "BRANDING.md" || path == "LICENSE" { return [.docs, .packaging] }
     if path.hasSuffix(".md") || path.hasPrefix("docs/images/") { return [.docs] }
+    // This fixture pins its own SDK. It isn't the app's Sparkle lockfile.
+    if path.hasPrefix("Tests/SwiftMCP/") { return [.mcp] }
     if path == "Sources/App/AppUpdates.swift" { return [.updates, .ui] }
     if path == "Info.plist" || path == "Sparkle-LICENSE.txt" || path == "Tests/updates.sh"
       || path == "Tests/AppcastProbe.swift"

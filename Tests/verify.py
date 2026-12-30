@@ -140,6 +140,12 @@ class Planner(Fixture):
         self.assertIn("docs", ids)
         self.assertNotIn("mcp", ids)
 
+    def test_isolated_mcp_package(self):
+        for name in ("Package.swift", "Package.resolved", "Adapter.swift", "run.sh", "compare.py"):
+            self.write("Tests/SwiftMCP/" + name)
+        plan = self.verify("plan", "--local")
+        self.assertEqual([c["id"] for c in plan["checks"]], ["targets", "quick", "mcp", "release"])
+
     def test_unknown_path_is_a_gap(self):
         self.write("-mystery")
         self.assertIn("-mystery", self.verify("plan", "--local", status=2)["gaps"][0])

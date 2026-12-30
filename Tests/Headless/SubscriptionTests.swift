@@ -117,10 +117,12 @@ func subscriptions() throws {
   let changed = try db.discussion(scope)!.threads.first { $0.id == draft.thread.id }!
   let startTime = ProcessInfo.processInfo.systemUptime
   try db.change(changed, in: draft.reviewID, action: .publish)
-  let notification = try client.read()
+  let notification = try #require(try client.read())
   try #require(
-    notification?["method"] as? String == "notifications/resources/updated"
-      && (notification?["params"] as? Packet)?["uri"] as? String == uri, "push on publication")
+    notification["method"] as? String == "notifications/resources/updated"
+      && (notification["params"] as? [String: String]) == ["uri": uri]
+      && Set(notification.keys) == ["jsonrpc", "method", "params"],
+    "publish only the URI, never discussion or draft content")
   let delta = try client.payload(client.result(8))
   let elapsed = Int((ProcessInfo.processInfo.systemUptime - startTime) * 1000)
   print("Publication to subscribed client and waiting tool: \(elapsed) ms")
@@ -170,7 +172,9 @@ func subscriptions() throws {
   try #require(
     events(timeout).isEmpty && timeout["cursor"] as? Int == resume, "timeout retains cursor")
 
-  for n in 1...23 { try db.create(in: scope, anchor: anchor, body: "thread \(n)", published: true) }
+  let published = try (1...23).map { n in
+    try db.create(in: scope, anchor: anchor, body: "thread \(n)", published: true).thread.id
+  }
   try watch(18, after: resume)
   let page = try client.payload(client.result(18))
   try #require(events(page).count == 20 && page["has_more"] as? Bool == true, "first batch")
@@ -181,7 +185,7 @@ func subscriptions() throws {
     ])
   try #require(
     events(next).count == 3 && next["has_more"] as? Bool == false
-      && Set((events(page) + events(next)).compactMap { $0["id"] as? String }).count == 23,
+      && (events(page) + events(next)).compactMap { $0["id"] as? String } == published,
     "new process resumes without gaps")
   try watch(19, seconds: 4)
   try client.send(20, "ping")
@@ -206,6 +210,26 @@ func subscriptions() throws {
   _ = try client.result(24)
   let summary = try client.payload(client.result(23))
   try #require((summary["reviews"] as? [Packet])?.isEmpty == true, "list_reviews stays responsive")
+  let waiting = DiscussionScope(
+    worktree: root + "-isolated", branch: scope.branch, base: "main", target: "HEAD", commit: "")
+  for id in 25...26 {
+    try client.send(id, "tools/call", [
+      "name": "list_reviews",
+      "arguments": ["worktree": waiting.worktree, "wait_seconds": 4] as Packet,
+    ])
+  }
+  try client.send(nil, "notifications/cancelled", ["requestId": 25])
+  try client.send(27, "ping")
+  _ = try client.result(27)
+  _ = try db.create(in: waiting, anchor: anchor, body: "private", published: false)
+  try quiet("a draft must not wake list_reviews")
+  let liveReview = try db.create(in: waiting, anchor: anchor, body: "public", published: true)
+  let summaries = try #require(try client.payload(client.result(26))["reviews"] as? [Packet])
+  try #require(summaries.count == 1)
+  #expect(summaries[0]["id"] as? String == liveReview.reviewID)
+  #expect(summaries[0]["openThreads"] as? Int == 1)
+  #expect(summaries[0]["waitingForAgent"] as? Int == 1)
+  try quiet("the cancelled list_reviews call must not reply")
   print("Subscriptions, cancellation, draft privacy, scoped delivery and pagination passed")
 }
 

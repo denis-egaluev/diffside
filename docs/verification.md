@@ -55,6 +55,8 @@ Use `./scripts/verify run --local --risk tests` for the isolated test targets. R
 
 Use [the project boundaries](../AGENTS.md#boundaries) and [ownership map](../CONTRIBUTING.md#project-layout). Keep test repositories synthetic. Use `DiffsideHarness`, `diffside-test-mcp` and a disposable `DIFFSIDE_TEST_DB`. The production helper uses the real store. Keep logs and captures private.
 
+For the isolated [Swift MCP SDK comparison](mcp-sdk.md), run `./Tests/SwiftMCP/run.sh` separately. The standard MCP check exercises the current server.
+
 ## Structural checks
 
 `./scripts/verify targets` compares Swift files on disk, including untracked files, with the [Xcode project](../Diffside.xcodeproj/project.xcproj). It follows synchronized folders, explicit compile entries and membership exceptions. It also checks the app-to-helper dependencies and keeps the helper package boundary at DiffsideCore. The CLT comparison uses [the same source lists](../scripts/clt-sources.sh) as the [source build](../scripts/build-with-clt.sh). Use `--json` for counts and findings.
