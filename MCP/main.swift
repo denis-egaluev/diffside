@@ -61,6 +61,10 @@ private let targetFields: JSON = [
     "type": "string",
     "description": "Path of a changed file relative to the worktree root. Use the new path for renamed files.",
   ],
+  "layer": [
+    "type": "string", "enum": ["commits", "staged", "unstaged"],
+    "description": "For a path with multiple parts, specify which change to address. Omit for an ordinary path.",
+  ] as JSON,
   "side": [
     "type": "string", "enum": ["old", "new", "file"],
     "description": "Use old for the original version, new for the updated version (default with line), or file for the whole file.",
@@ -229,11 +233,17 @@ func invoke(_ name: String, _ args: JSON, db: ReviewStore, clientName: String?) 
       pixel = try (integer("image_x"), integer("image_y"))
     }
     var snapshot: Data?
+    #if UI_TEST
+      let includeUnstaged = true
+    #else
+      let includeUnstaged = UserDefaults(suiteName: "local.diffside.mac")?.object(forKey: "includeUnstaged") as? Bool ?? true
+    #endif
     let target = try ReviewTarget.resolve(
       worktree: worktree(), base: optional("base"), target: optional("target"),
       mode: optional("mode"), commit: optional("commit"), path: path, side: optional("side"),
       line: args["line"] == nil ? nil : integer("line"),
       startLine: args["start_line"] == nil ? nil : integer("start_line"), pixel: pixel, area: area,
+      layer: optional("layer"), includeUnstaged: includeUnstaged,
       capture: { snapshot = $0.reviewSnapshot() })
     if let body, let anchor = target.anchor {
       let created = try db.create(
@@ -246,6 +256,7 @@ func invoke(_ name: String, _ args: JSON, db: ReviewStore, clientName: String?) 
     var result: JSON = ["accepted": true, "scope": try value(target.scope), "mode": target.mode]
     if let anchor = target.anchor {
       result["path"] = anchor.path
+      result["layer"] = anchor.layer?.rawValue
       result["line"] = anchor.line
       result["start_line"] = anchor.startLine
     }

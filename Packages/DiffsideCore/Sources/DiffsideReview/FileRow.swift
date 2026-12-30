@@ -10,10 +10,14 @@ public struct FolderProgress: Sendable {
   }
   public static func counts(for paths: some Sequence<String>, reviewed: Set<Int>) -> [String: FolderProgress] {
     var counts = [String: FolderProgress]()
+    var complete = [String: Bool]()
     for (index, path) in paths.enumerated() {
+      complete[path] = (complete[path] ?? true) && reviewed.contains(index)
+    }
+    for (path, done) in complete {
       for parent in parents(of: path) {
         counts[parent, default: FolderProgress()].total += 1
-        if reviewed.contains(index) { counts[parent]?.viewed += 1 }
+        if done { counts[parent]?.viewed += 1 }
       }
     }
     return counts

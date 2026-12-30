@@ -65,7 +65,9 @@ extension Review {
     let to = s.target == "HEAD" ? s.branch : Self.shortRef(s.target)
     let target = s.commit.isEmpty ? to : String(s.commit.prefix(8))
     let comparison =
-      saved.mode == "local" ? String(localized: "HEAD ← Рабочая папка") : Self.shortRef(s.base) + " ← " + target
+      saved.mode == "local"
+      ? (library.includeUnstaged ? String(localized: "HEAD ← Рабочая папка") : String(localized: "Проиндексированные изменения"))
+      : Self.shortRef(s.base) + " ← " + target
     return tabTitle + "\n" + comparison + "\n" + rootPath
   }
 

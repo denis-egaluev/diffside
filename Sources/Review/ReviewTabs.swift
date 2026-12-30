@@ -32,6 +32,9 @@ final class ReviewLibrary {
   var advanceAfterMark: Bool {
     didSet { defaults?.set(advanceAfterMark, forKey: "advanceAfterMark") }
   }
+  var includeUnstaged: Bool {
+    didSet { defaults?.set(includeUnstaged, forKey: "includeUnstaged") }
+  }
   private static let widthKey = "fileSidebarWidth"
   var sidebarWidth: CGFloat
   func saveSidebarWidth() { defaults?.set(Double(sidebarWidth), forKey: Self.widthKey) }
@@ -53,6 +56,7 @@ final class ReviewLibrary {
     refreshSeconds = seconds == 0 || Self.intervals.contains(seconds) ? seconds : 15
     restoreTabs = defaults?.object(forKey: "restoreTabs") as? Bool ?? true
     advanceAfterMark = defaults?.bool(forKey: "advanceAfterMark") ?? false
+    includeUnstaged = defaults?.object(forKey: "includeUnstaged") as? Bool ?? true
     let previousFrame = defaults?.stringArray(
       forKey: "NSSplitView Subview Frames diffside, SidebarNavigationSplitView"
     )?.first?.components(separatedBy: ", ")
@@ -99,6 +103,7 @@ struct SavedTab: Codable {
   var ignore: Bool
   var file: String?
   var fileUntracked: Bool?
+  var fileLayer: Change.Layer?
   var options: ViewOptions
   var imageMode: PictureMode
   var visited: Date
@@ -354,6 +359,12 @@ final class ReviewTabs {
   func step(_ delta: Int) {
     guard let i = items.firstIndex(where: { $0 === active }) else { return }
     activate(items[(i + items.count + delta) % items.count])
+  }
+
+  func setIncludeUnstaged(_ enabled: Bool) {
+    guard library.includeUnstaged != enabled else { return }
+    library.includeUnstaged = enabled
+    for tab in items { tab.applyUnstagedPreference() }
   }
 
   func handle(_ url: URL) {

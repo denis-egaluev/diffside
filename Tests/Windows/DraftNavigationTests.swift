@@ -64,6 +64,33 @@ struct DraftNavigationTests {
     #expect(board.text == "Unsent edit")
   }
 
+  @Test("An unsaved draft stays with its hidden version even if the database is locked")
+  func hiddenPart() async throws {
+    let fixture = try await Task.detached { try Fixtures("index") }.value
+    defer { fixture.remove() }
+    let tabs = ReviewTabs(defaults: nil)
+    let tab = tabs.active
+    tab.open(fixture.folder.appendingPathComponent("ReaderKit").path)
+    try await waitFor { tab.canReviewPreview }
+    tab.advance(1)
+    try await waitFor { tab.canReviewPreview && tab.current?.layer == .unstaged }
+    let board = tab.discussions
+    tab.newComment()
+    let anchor = try #require(board.composing)
+    var lock: OpaquePointer?
+    try #require(sqlite3_open(board.location.path, &lock) == SQLITE_OK)
+    defer { sqlite3_close(lock) }
+    try #require(sqlite3_exec(lock, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK)
+    board.text = "Private edit"
+    tabs.setIncludeUnstaged(false)
+    try await waitFor { tab.canReviewPreview && tab.current?.layer == .staged }
+    #expect(tab.fileIndex(for: anchor) == nil && tab.fileCount == 1)
+    #expect(board.composing == anchor && board.text == "Private edit")
+    try #require(sqlite3_exec(lock, "ROLLBACK", nil, nil, nil) == SQLITE_OK)
+    try #require(await board.flushDraft())
+    #expect(board.savedDrafts.first?.anchor == anchor)
+  }
+
   @Test("Typing cancels pending navigation and publishing consumes the latest draft")
   func superseded() async throws {
     let fixture = try await Task.detached { try Fixtures("comments") }.value

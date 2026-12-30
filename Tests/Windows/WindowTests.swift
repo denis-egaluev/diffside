@@ -75,6 +75,218 @@ struct WindowTests {
     }
   }
 
+  @Test("Three comparison sources, mixed changes and the shared unstaged preference")
+  func indexSources() async throws {
+    let sample = try await Task.detached { try Fixtures("index") }.value
+    defer { sample.remove() }
+    try await withReview(.emptyWorkspace) { checks, window in
+      let m = checks.m
+      let tabs = ReviewTabs.shared
+      ThemeMonitor.shared.setThemeSync(false)
+      ThemeMonitor.shared.choices.mode = checks.english ? 1 : 2
+      let size = window.frame
+      let width = m.library.sidebarWidth
+      defer {
+        tabs.setIncludeUnstaged(true)
+        m.library.sidebarWidth = width
+        window.setFrame(size, display: true)
+      }
+      m.library.sidebarWidth = 316
+      window.setContentSize(NSSize(width: 1040, height: 565))
+      @MainActor func capture(_ state: String, _ panel: NSWindow) async throws {
+        let pixels = try await checks.snap(state, panel)
+        let png = try #require(pixels.representation(using: .png, properties: [:]))
+        let language = try #require(Bundle.main.preferredLocalizations.first)
+        Attachment.record(Array(png), named: "index-\(language)-\(state).png")
+      }
+      let path = "Sources/ReadingTime.swift"
+      m.open(sample.folder.appendingPathComponent("ReaderKit").path)
+      try await checks.waitFor { m.canReviewPreview && m.current?.path == path }
+      #expect(m.library.includeUnstaged && m.scope == .all && m.files.count == 2)
+      #expect(m.fileCount == 1 && m.rows.compactMap(\.index) == [0] && m.visible == [0, 1])
+      #expect(m.files.map(\.layer) == [.staged, .unstaged])
+      #expect(m.preview?.patch.contains("+    max(1, (words + 199) / 200)") == true)
+      let version = try #require(m.currentVersion)
+      try await capture("opposite", window)
+      m.fold("Sources/")
+      #expect(m.visible.isEmpty && m.parts(at: 0) == [0, 1])
+      m.fold("Sources/")
+      let compare = try #require(NSApp.mainMenu?.item(withTitle: String(localized: "Сравнение"))?.submenu)
+      compare.delegate?.menuNeedsUpdate?(compare)
+      let menu = try #require(compare.item(withTitle: String(localized: "Состав сравнения"))?.submenu)
+      menu.delegate?.menuNeedsUpdate?(menu)
+      let titles = menu.items.filter {
+        !$0.isSeparatorItem && $0.title != String(localized: "Состав сравнения")
+      }.map(\.title)
+      #expect(titles == [
+        String(localized: "Коммиты и локальные правки"), String(localized: "Только коммиты ветки"),
+        String(localized: "Только локальные правки"),
+      ])
+      try await Task.detached { try sample.run("partial") }.value
+      let local = try #require(menu.items.firstIndex { $0.title == String(localized: "Только локальные правки") })
+      menu.performActionForItem(at: local)
+      try await checks.waitFor { m.scope == .local && m.canReviewPreview }
+      #expect(m.currentVersion == version && m.files.count == 6)
+      let stage = try #require(m.selection)
+      #expect(m.fileCount == 4 && m.count(for: .all) == 4 && m.rows.compactMap(\.index).count == 4)
+      #expect(m.progressByFolder["Sources/"]?.total == 3)
+      m.mark()
+      #expect(m.reviewedFileCount == 0 && m.count(for: .unreviewed) == 4)
+      try await capture("staged", window)
+      try await WindowControls(checks: checks, window: window).click("file.nextPart")
+      try await checks.waitFor { m.canReviewPreview && m.current?.layer == .unstaged }
+      #expect(m.current?.path == path && m.currentVersion != version && !m.viewed)
+      #expect(m.preview?.patch.contains("-    max(1, (words + 199) / 200)") == true)
+      #expect(m.preview?.patch.contains("+    max(1, (words + 249) / 250)") == true)
+      #expect(m.savedTab?.fileLayer == .unstaged)
+      try await capture("unstaged", window)
+      m.library.sidebarWidth = 245
+      window.setContentSize(NSSize(width: 940, height: 565))
+      try await capture("narrow", window)
+      m.library.sidebarWidth = 316
+      window.setContentSize(NSSize(width: 1040, height: 565))
+      m.mark()
+      #expect(m.reviewedFileCount == 1 && m.count(for: .unreviewed) == 3)
+      #expect(m.progressByFolder["Sources/"]?.viewed == 1)
+      m.mark()
+
+      let appMenu = try #require(NSApp.mainMenu?.items.first?.submenu)
+      let settings = try #require(appMenu.items.firstIndex { $0.keyEquivalent == "," })
+      appMenu.performActionForItem(at: settings)
+      try await checks.waitFor { NSApp.keyWindow != nil && NSApp.keyWindow !== window }
+      let panel = try #require(NSApp.keyWindow)
+      defer { if panel.isVisible { panel.close() } }
+      let tab = try #require(panel.toolbar?.items.first)
+      let action = try #require(tab.action)
+      try #require(NSApp.sendAction(action, to: tab.target, from: tab))
+      let controls = WindowControls(checks: checks, window: panel)
+      try await capture("settings", panel)
+      try await controls.toggleUnstaged()
+      try await checks.waitFor { !m.library.includeUnstaged && m.canReviewPreview }
+      panel.close()
+      window.makeKeyAndOrderFront(nil)
+      #expect(m.files.count == 3 && m.files.allSatisfy { $0.layer == .staged })
+      #expect(m.currentVersion == version && m.viewed && !m.includesCommits)
+      #expect(m.fileCount == 3 && m.reviewedFileCount == 1)
+      try await capture("only-staged", window)
+      tabs.setIncludeUnstaged(true)
+      try await checks.waitFor { m.canReviewPreview && m.files.count == 6 }
+      m.filter = "ReadingTime.swift"
+      #expect(m.visible.count == 2 && m.count(for: .all) == 1 && m.count(for: .unreviewed) == 1)
+      m.chooseReviewFilter(.unreviewed)
+      try await checks.waitFor { m.canReviewPreview && m.current?.layer == .unstaged }
+      #expect(m.visible.count == 1 && !m.visible.contains(stage))
+      m.resetFileFilters()
+      m.newComment()
+      m.discussions.text = "Review the reading speed"
+      await m.discussions.save(asDraft: true)
+      let draft = try #require(m.discussions.threads.first)
+      #expect(!draft.published && draft.anchor.layer == .unstaged)
+      m.select(stage)
+      try await checks.waitFor { m.canReviewPreview && m.currentVersion == version }
+      #expect(m.matches(draft.anchor))
+      m.openThread(draft)
+      try await checks.waitFor { m.canReviewPreview && m.currentVersion == draft.anchor.version }
+      #expect(m.current?.layer == .unstaged && !m.viewed)
+      tabs.setIncludeUnstaged(false)
+      try await checks.waitFor { m.canReviewPreview && m.current?.layer == .staged }
+      #expect(m.fileIndex(for: draft.anchor) == nil && !m.matches(draft.anchor))
+    }
+  }
+
+  @Test("Bookmark positions follow versions across filters and same-path rows")
+  func indexBookmarks() async throws {
+    try await withReview { checks, _ in
+      let m = checks.m
+      let git = try #require(m.repo?.git)
+      @MainActor func rendered() async throws -> NSScrollView {
+        try await checks.waitFor {
+          m.canReviewPreview && m.navigator.canvas?.drawnRevision == m.revision
+        }
+        return try #require(m.navigator.canvas?.enclosingScrollView)
+      }
+      try await Task.detached {
+        try Data("sample\n".utf8).write(to: git.root.appendingPathComponent("New.txt"))
+        _ = try git.run(["add", "--", "New.txt"])
+      }.value
+      m.select(try #require(m.files.firstIndex { $0.path == "Tests/Scroll.swift" }))
+      _ = try await rendered()
+      m.setScope(.branch)
+      let branch = try await rendered()
+      branch.contentView.scroll(to: NSPoint(x: 0, y: 430))
+      branch.reflectScrolledClipView(branch.contentView)
+      m.setScope(.all)
+      let all = try await rendered()
+      #expect(abs(all.contentView.bounds.minY - 430) < 1)
+      all.contentView.scroll(to: NSPoint(x: 0, y: 810))
+      all.reflectScrolledClipView(all.contentView)
+      m.setScope(.local)
+      _ = try await rendered()
+      #expect(m.current?.path == "New.txt")
+      m.setScope(.branch)
+      let returned = try await rendered()
+      #expect(m.current?.path == "Tests/Scroll.swift")
+      #expect(abs(returned.contentView.bounds.minY - 810) < 1)
+      try await Task.detached {
+        let path = "Tests/Scroll.swift"
+        let file = git.root.appendingPathComponent(path)
+        func write(_ value: Int) throws {
+          let text = (0..<180).map { "let word\($0) = \($0 + value)\n" }.joined()
+          try Data(text.utf8).write(to: file)
+        }
+        try write(1)
+        _ = try git.run(["add", "--", path])
+        try write(2)
+      }.value
+      m.setScope(.local)
+      let staged = try await rendered()
+      #expect(m.current?.layer == .staged)
+      staged.contentView.scroll(to: NSPoint(x: 0, y: 430))
+      staged.reflectScrolledClipView(staged.contentView)
+      m.advance(1)
+      let unstaged = try await rendered()
+      #expect(m.current?.layer == .unstaged)
+      unstaged.contentView.scroll(to: NSPoint(x: 0, y: 810))
+      unstaged.reflectScrolledClipView(unstaged.contentView)
+      m.advance(-1)
+      let first = try await rendered()
+      #expect(abs(first.contentView.bounds.minY - 430) < 1)
+      m.advance(1)
+      let second = try await rendered()
+      #expect(abs(second.contentView.bounds.minY - 810) < 1)
+    }
+  }
+
+  @Test("The unstaged option is global, survives relaunch and never affects commit history")
+  func unstagedPreference() async throws {
+    let suite = "DiffsideTests.index." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let fixture = try await Task.detached { try Fixtures("git") }.value
+    defer { fixture.remove() }
+    let tabs = ReviewTabs(defaults: defaults)
+    defer { tabs.items.forEach { $0.stop() } }
+    let m = tabs.active
+    let checks = WindowChecks(m: m)
+    #expect(m.library.includeUnstaged)
+    m.open(fixture.folder.appendingPathComponent("empty").path)
+    try await checks.waitFor { m.canReviewPreview }
+    #expect(m.scope == .local && m.files.count == 2)
+    tabs.newTab(fixture.folder.appendingPathComponent("repo").path)
+    let other = tabs.active
+    try await checks.waitFor { other.canReviewPreview }
+    other.setScope(.branch)
+    try await checks.waitFor { other.canReviewPreview }
+    let before = other.diff
+    tabs.setIncludeUnstaged(false)
+    try await checks.waitFor { m.canReviewPreview && m.files.count == 1 }
+    #expect(other.diff == before && !other.busy)
+    #expect(m.current?.path == "new staged")
+    #expect(!ReviewLibrary(defaults: defaults).includeUnstaged)
+    tabs.setIncludeUnstaged(true)
+    try await checks.waitFor { m.canReviewPreview && m.files.count == 2 }
+  }
+
   @Test("The review toolbar separates modes, actions and discussions")
   func toolbarGroups() async throws {
     try await withReview { checks, window in
@@ -279,11 +491,14 @@ struct WindowTests {
       try Data("struct Edited {}\n".utf8).write(to: git.root.appendingPathComponent(path))
       await m.checkForChanges()
       #expect(m.visible == [replacement])
+      #expect(m.parts(at: replacement) == [replacement])
+      #expect(m.count(for: .changed) == 1 && m.count(for: .neverReviewed) == 0)
       #expect(m.selection == replacement)
       #expect(m.preview?.patch.contains("Edited") == true)
       m.mark()
       #expect(m.reviewed == [replacement] && !m.reviewed.contains(deletion))
       #expect(m.visible.isEmpty)
+      #expect(m.count(for: .changed) == 0 && m.count(for: .neverReviewed) == 1)
       let restored = Review()
       defer { restored.stop() }
       restored.open(git.root.path, restoring: tab)
@@ -381,7 +596,7 @@ struct WindowTests {
   }
 
   private enum Start {
-    case firstLaunch, welcomeWithRepository, workspace, previews
+    case firstLaunch, welcomeWithRepository, workspace, previews, emptyWorkspace
   }
 
   private func withReview(
@@ -389,7 +604,7 @@ struct WindowTests {
     _ body: (WindowChecks, NSWindow) async throws -> Void
   ) async throws {
     let fixture = try await Task.detached { () throws -> Fixtures? in
-      guard start != .firstLaunch else { return nil }
+      guard start != .firstLaunch && start != .emptyWorkspace else { return nil }
       guard start == .previews else { return try Fixtures("windows") }
       let sample = try Fixtures()
       do {

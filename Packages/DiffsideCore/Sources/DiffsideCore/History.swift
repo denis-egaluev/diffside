@@ -38,8 +38,16 @@ public struct ReviewVersion: Hashable, Codable, Sendable {
         }
         normalized = copy.reviewVersion(root: scope.worktree, ignore: ignore)
       }
+      // Multiple versions of the same path can coexist in one comparison.
+      // Reviewing the second must not evict the mark for the first.
+      let source: String
+      switch file.layer {
+      case .commits: source = mode + ".commits"
+      case .staged: source = mode + ".staged"
+      case .unstaged, nil: source = mode
+      }
       return ReviewVersion(
-        scope: scope, mode: mode, ignore: ignore,
+        scope: scope, mode: source, ignore: ignore,
         path: replacement ? file.path + "\0untracked" : file.path, key: normalized)
     }
     return (keys, versions)

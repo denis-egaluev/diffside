@@ -37,7 +37,10 @@ struct ReviewToolbar: ToolbarContent {
       if let repo = m.repo {
         let unborn = repo.info.head.isEmpty && m.target == "HEAD"
         HStack(spacing: 2) {
-          if unborn {
+          if m.scope == .local && !m.library.includeUnstaged {
+            Label(unborn ? String(localized: "Индекс") : String(localized: "HEAD ← Индекс"), systemImage: "square.stack")
+              .labelStyle(.titleAndIcon).padding(.horizontal, 8)
+          } else if unborn {
             Label("Рабочая папка", systemImage: "folder")
               .labelStyle(.titleAndIcon).padding(.horizontal, 8)
               .help("В репозитории пока нет коммитов")

@@ -82,7 +82,11 @@ Diffside remembers the last reviewed version per file, comparison and worktree a
 <details>
 <summary>What’s included in a comparison?</summary>
 
-**Branch Commits** compares the target branch with the most recent common ancestor of the two branches. **Local Changes** compares your working tree with `HEAD`, including staged, unstaged and untracked files that Git doesn’t ignore. **All Changes** compares the working tree with the merge base. Diffside doesn’t fetch remote branches.
+**Branch Commits** compares the target branch with the merge base. **Local Changes** starts at `HEAD`. **All Changes** includes both branch commits and local edits. Diffside doesn’t fetch remote branches.
+
+By default, both views that include local work show staged and unstaged changes, including untracked files that Git doesn’t ignore. To limit local work to staged changes, turn off **[Diffside → Settings → General → Show unstaged changes](docs/images/unstaged-setting-en.png)**. Branch commits remain visible in **All Changes**.
+
+If you edit a file after staging it, the sidebar lists it once. Use the arrows beside **[Part 2 of 2](docs/images/partial-staging-en.png)** below the diff or press **J** and **K** to review each part, even if the second edit undoes the first. Branch edits to the same staged path come first in **All Changes**. Review marks and comments belong to the part you’re viewing. The file counts as reviewed once you’ve marked all its parts.
 
 For large images, **Difference** counts changed pixels in scaled-down previews. Hover over the count to see how many pixels Diffside compared. **Preview (100%)** enlarges the preview to the original dimensions. Small changes can still go undetected.
 

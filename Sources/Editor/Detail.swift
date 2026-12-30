@@ -43,9 +43,15 @@ struct Detail: View {
           }
         } else if m.current == nil {
           ContentUnavailableView {
-            Label("Нет изменений", systemImage: "checkmark.circle")
+            if m.includesLocal && !m.library.includeUnstaged {
+              Label("Нет изменений для показа", systemImage: "line.3.horizontal.decrease.circle")
+            } else {
+              Label("Нет изменений", systemImage: "checkmark.circle")
+            }
           } description: {
-            if m.ignore {
+            if m.includesLocal && !m.library.includeUnstaged {
+              Text("Непроиндексированные изменения скрыты в настройках.")
+            } else if m.ignore {
               Text("Если не учитывать пробелы, различий нет.")
             } else if m.scope == .local {
               Text("Локальных изменений нет.")
@@ -55,7 +61,9 @@ struct Detail: View {
               Text("Выберите другую ветку или откройте другую рабочую папку.")
             }
           } actions: {
-            if m.ignore {
+            if m.includesLocal && !m.library.includeUnstaged {
+              SettingsLink { Text("Настройки…") }
+            } else if m.ignore {
               Button("Сравнить с учётом пробелов", action: m.toggleWhitespace)
             } else if m.scope == .local {
               if m.canChooseScope { Button("Показать коммиты ветки") { m.setScope(.all) } }
@@ -167,10 +175,10 @@ private struct FileHeader: View {
       )
       .accessibilityIdentifier("file.comment")
       .help(m.hasPicture ? String(localized: "Комментарий к изображению целиком  ⇧⌘M") : String(localized: "Комментарий к файлу  ⇧⌘M"))
-      .disabled(m.pending != nil)
+      .disabled(!m.canReviewPreview)
       Divider().frame(height: 13)
       Toggle("Просмотрено", isOn: Binding(get: { m.viewed }, set: { _ in m.mark() }))
-        .toggleStyle(.checkbox).disabled(m.pending != nil).fixedSize().help(
+        .toggleStyle(.checkbox).disabled(!m.canReviewPreview).fixedSize().help(
           "Поставить или снять отметку «Просмотрено»  V")
       Button {
         m.advance(-1)
@@ -211,6 +219,9 @@ private struct StatusBar: View {
       if let reading, m.pending == reading, m.files.indices.contains(reading) {
         Text("Загрузка · \((m.files[reading].path as NSString).lastPathComponent)…")
           .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+      } else if m.includesLocal && !m.library.includeUnstaged && m.refreshIssue == nil {
+        Text("Непроиндексированные изменения скрыты").foregroundStyle(.secondary).lineLimit(1)
+          .help("Непроиндексированные изменения скрыты в настройках.")
       } else if let message = m.refreshStatus {
         Text(message).foregroundStyle(m.refreshIssue == nil ? Color.secondary : Color.orange)
           .lineLimit(1).truncationMode(.middle).help(
@@ -224,6 +235,9 @@ private struct StatusBar: View {
           .fixedSize().help(d.start + " → " + (d.working ? String(localized: "Рабочая папка") : d.end))
           Color.clear.frame(width: 0, height: 0)
         }
+      }
+      if let selection = m.selection, m.current != nil, m.parts(at: selection).count > 1 {
+        PartNavigation(m: m, selection: selection, parts: m.parts(at: selection))
       }
       if m.patch.hunks.count > 1 && m.preview != nil {
         Divider().frame(height: 13)
@@ -252,7 +266,7 @@ private struct StatusBar: View {
             Image(systemName: "checkmark.circle").accessibilityLabel("Отметить и открыть следующий файл")
           }
         }
-        .buttonStyle(.borderless).disabled(m.pending != nil).help(
+        .buttonStyle(.borderless).disabled(!m.canReviewPreview).help(
           "Отметить и открыть следующий файл  ⇧V")
       }
       Button {
@@ -333,5 +347,36 @@ private struct FindBar: View {
     }.padding(.horizontal, 14).padding(.vertical, 8).onAppear { active = true }.onChange(
       of: m.focusFind
     ) { _, _ in active = true }
+  }
+}
+
+private struct PartNavigation: View {
+  let m: Review
+  let selection: Int
+  let parts: [Int]
+
+  var body: some View {
+    if let position = parts.firstIndex(of: selection) {
+      HStack(spacing: 7) {
+        Text("Часть \(position + 1) из \(parts.count)").monospacedDigit()
+        Button { m.select(parts[(position + parts.count - 1) % parts.count]) } label: {
+          Image(systemName: "chevron.left")
+        }.accessibilityLabel("Предыдущая часть")
+        Button { m.select(parts[(position + 1) % parts.count]) } label: {
+          Image(systemName: "chevron.right")
+        }.accessibilityLabel("Следующая часть").accessibilityIdentifier("file.nextPart")
+      }
+      .buttonStyle(.borderless).fixedSize().help(description)
+      .accessibilityValue(description)
+    }
+  }
+
+  private var description: String {
+    switch m.current?.layer {
+    case .commits: String(localized: "Изменения из коммитов ветки")
+    case .staged: String(localized: "Проиндексированные изменения")
+    case .unstaged: String(localized: "Непроиндексированные изменения")
+    case nil: ""
+    }
   }
 }

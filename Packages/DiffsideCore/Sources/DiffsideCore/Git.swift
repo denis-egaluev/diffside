@@ -119,8 +119,11 @@ public struct Git: Sendable {
   public func diff(_ revisions: [String], flags: [String], paths: [String] = [], limit: Int = 32_000_000)
     throws -> Data
   {
+    // Even --no-optional-locks can let 'git diff' refresh the on-disk index
+    // when a worktree file was resaved with identical contents.
     try run(
       [
+        "-c", "diff.autoRefreshIndex=false",
         "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-relative",
         "--ignore-submodules=none", "-M", "--diff-algorithm=myers",
       ] + flags + revisions + ["--"] + paths, limit: limit)

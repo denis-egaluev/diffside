@@ -227,7 +227,7 @@ struct Sidebar: View {
       VStack(spacing: 0) {
         HStack(spacing: 7) {
           RepoMenu(m: m).frame(maxWidth: .infinity, alignment: .leading)
-          Text("\(m.files.count)").font(.system(size: 11, weight: .medium)).foregroundStyle(
+          Text("\(m.fileCount)").font(.system(size: 11, weight: .medium)).foregroundStyle(
             .secondary
           )
           .monospacedDigit().help("Изменённые файлы")
@@ -310,10 +310,10 @@ struct Sidebar: View {
         } else {
           Label("Просмотрено", systemImage: "checkmark.circle").foregroundStyle(.secondary)
             .fixedSize()
-          ProgressView(value: Double(m.reviewed.count), total: Double(max(1, m.files.count)))
+          ProgressView(value: Double(m.reviewedFileCount), total: Double(max(1, m.fileCount)))
             .controlSize(.mini)
         }
-        Text("\(m.reviewed.count) из \(m.files.count)").monospacedDigit().foregroundStyle(
+        Text("\(m.reviewedFileCount) из \(m.fileCount)").monospacedDigit().foregroundStyle(
           .secondary)
       }.font(.system(size: 11)).padding(.horizontal, 12).frame(height: 34)
     }
@@ -405,7 +405,9 @@ private struct FileTable: NSViewRepresentable {
         rows = m.rows
         rowOfFile.removeAll(keepingCapacity: true)
         for (row, item) in rows.enumerated() {
-          if let index = item.index { rowOfFile[index] = row }
+          if let index = item.index {
+            for part in m.parts(at: index) { rowOfFile[part] = row }
+          }
         }
         table.reloadData()
       }
@@ -467,9 +469,11 @@ private struct SidebarRow: View {
 
   var body: some View {
     if let i = row.index, m.files.indices.contains(i) {
+      let parts = m.parts(at: i)
       FileLabel(
-        file: m.files[i], viewed: m.reviewed.contains(i), changed: m.changedSinceReview.contains(i),
-        showUnreviewed: m.reviewFilter == .unreviewed, unread: m.discussions.unreadPaths.contains(row.path),
+        file: m.fileSummary(at: i), viewed: parts.allSatisfy(m.reviewed.contains),
+        changed: parts.contains(where: m.changedSinceReview.contains),
+        showUnreviewed: m.reviewFilter == .unreviewed, unread: parts.contains { m.hasUnreadReply(at: $0) },
         emphasized: emphasized
       )
       .padding(.leading, CGFloat(row.level) * 14 + 19)

@@ -79,7 +79,7 @@ struct RevisionComparison {
         let bytes: Data
         if !id.allSatisfy({ $0 == "0" }) {
           bytes = try repo.git.run(["cat-file", "blob", id], limit: 4_000_000)
-        } else if diff.working && anchor.side == .new && file.status != "D" {
+        } else if file.working(in: diff) && anchor.side == .new && file.status != "D" {
           bytes = try file.readLocal(repo.git.root, limit: 4_000_000)
         } else {
           result.note = String(localized: "Не удалось открыть эту версию файла.")
@@ -143,7 +143,7 @@ struct RevisionSheet: View {
     .padding(22).frame(width: 792, height: 490)
     .task(id: m.revision) {
       guard let repo = m.repo, let diff = m.diff else { return }
-      let file = m.files.first { $0.path == anchor.path }
+      let file = m.fileIndex(for: anchor).map { m.files[$0] }
       let snapshot = await m.discussions.snapshot(for: thread.id)
       guard !Task.isCancelled else { return }
       let source = anchor
