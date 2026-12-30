@@ -179,16 +179,48 @@ extension WindowChecks {
     try await waitFor { m.revision > n }
     try await capture("split", w)
     try check((m.navigator.canvas?.alignmentError ?? 200) < 1, "split alignment")
+    // The Article fixture has both additions and deletions. The final 14 points
+    // hold the status or checkmark. The surrounding row isn't in the cell bitmap.
+    func matchesFileStatus(_ pixels: NSBitmapImageRep, scale: CGFloat, reviewed: Bool) -> Bool {
+      let end = pixels.pixelsWide
+      let status = end - Int(14 * scale)
+      var plus = false, minus = false
+      var countAlpha: CGFloat = 0, markAlpha: CGFloat = 0
+      for x in max(0, end - Int(56 * scale))..<end {
+        for y in 0..<pixels.pixelsHigh {
+          guard let color = pixels.colorAt(x: x, y: y), color.alphaComponent > 0.1 else { continue }
+          let (r, g, b) = (color.redComponent, color.greenComponent, color.blueComponent)
+          if reviewed && max(r, g, b) - min(r, g, b) > 0.1 { return false }
+          if x < status {
+            plus = plus || g > r + 0.2
+            minus = minus || r > g + 0.2
+            countAlpha = max(countAlpha, color.alphaComponent)
+          } else {
+            markAlpha = max(markAlpha, color.alphaComponent)
+          }
+        }
+      }
+      if !reviewed { return plus && minus && markAlpha > 0.1 }
+      guard countAlpha > 0.1, markAlpha > 0.1 else { return false }
+      return NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+        || (max(countAlpha, markAlpha) < 0.5 && abs(countAlpha - markAlpha) < 0.1)
+    }
+
     func matchingPixels(_ pixels: NSBitmapImageRep, width: CGFloat, item: FileRow, active: Bool) -> Int {
       let folder = item.folder != nil
       let scale = CGFloat(pixels.pixelsWide) / width
+      let reviewed = item.index.map(m.reviewed.contains) ?? false
+      if !folder && !active && !matchesFileStatus(pixels, scale: scale, reviewed: reviewed) { return 0 }
+      let opacity: CGFloat = reviewed && !active ? 0.5 : 1
       let start = CGFloat(item.level * 14 + 19)
       // Sample only the symbol. Text, disclosure and the accent-colored row are separate.
       let end = min(Int((start + 15) * scale), pixels.pixelsWide)
       var count = 0
       for x in Int(start * scale)..<end {
         for y in 0..<pixels.pixelsHigh {
-          guard let color = pixels.colorAt(x: x, y: y), color.alphaComponent > 0.9 else { continue }
+          guard let color = pixels.colorAt(x: x, y: y) else { continue }
+          if color.alphaComponent > opacity + 0.05 { return 0 }
+          guard color.alphaComponent > opacity - 0.1 else { continue }
           let (r, g, b) = (color.redComponent, color.greenComponent, color.blueComponent)
           let white = min(r, g, b) > 0.94
           let cyan = r < 0.5 && g > 0.8 && b > 0.94
@@ -249,6 +281,12 @@ extension WindowChecks {
     try check(w.makeFirstResponder(table), "focus the file tree")
     try await checkIcon(row, active: true)
     w.makeFirstResponder(nil)
+    try await checkIcon(row, active: false)
+    m.mark()
+    try check(!m.viewed, "cleared review mark")
+    try await checkIcon(row, active: false)
+    m.mark()
+    try check(m.viewed, "restored review mark")
     try await checkIcon(row, active: false)
     w.makeFirstResponder(table)
     try await checkIcon(row, active: true)

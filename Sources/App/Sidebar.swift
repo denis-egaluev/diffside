@@ -6,18 +6,28 @@ struct Counts: View {
   let plus: Int
   let minus: Int
   var emphasized = false
+  var viewed = false
   @Environment(\.colorSchemeContrast) private var contrast
+
+  private var weight: Font.Weight {
+    if viewed { return .regular }
+    return emphasized ? .semibold : .medium
+  }
+
+  private func tint(_ color: NSColor) -> Color {
+    if emphasized { return Color(nsColor: .alternateSelectedControlTextColor) }
+    return viewed ? .secondary : Color(nsColor: color)
+  }
+
   var body: some View {
     HStack(spacing: 4) {
       if plus > 0 {
-        Text("+" + String(plus)).foregroundStyle(
-          Color(nsColor: emphasized ? .alternateSelectedControlTextColor : .systemGreen))
+        Text("+" + String(plus)).foregroundStyle(tint(.systemGreen))
       }
       if minus > 0 {
-        Text("−" + String(minus)).foregroundStyle(
-          Color(nsColor: emphasized ? .alternateSelectedControlTextColor : .systemRed))
+        Text("−" + String(minus)).foregroundStyle(tint(.systemRed))
       }
-    }.font(.system(size: 11, weight: emphasized ? .semibold : .medium)).monospacedDigit()
+    }.font(.system(size: 11, weight: weight)).monospacedDigit()
       .fixedSize()
       .background {
         if emphasized {
@@ -554,21 +564,30 @@ private struct FileLabel: View {
   let showUnreviewed: Bool
   let unread: Bool
   let emphasized: Bool
+  @Environment(\.colorSchemeContrast) private var contrast
+
   var body: some View {
+    let muted = viewed && !emphasized
+    let reduceOpacity = muted && contrast == .standard
+    let statusOpacity = reduceOpacity ? 0.4 : 1.0
     HStack(spacing: 5) {
       FileGlyph(path: file.path, emphasized: emphasized).frame(width: 16)
+        .opacity(muted ? 0.5 : 1)
       let filename = (file.path as NSString).lastPathComponent
       let name = Text(filename.hasSuffix(".swift") ? String(filename.dropLast(6)) : filename)
         .font(.system(size: 13)).lineLimit(1).truncationMode(.middle)
-        .foregroundStyle(viewed && !emphasized ? .secondary : .primary)
+        .foregroundStyle(muted ? .secondary : .primary)
+        .opacity(reduceOpacity ? 0.9 : 1)
       ViewThatFits(in: .horizontal) {
         HStack(spacing: 4) {
           name.fixedSize()
           Spacer(minLength: 0)
-          Counts(plus: file.added, minus: file.removed, emphasized: emphasized)
+          Counts(plus: file.added, minus: file.removed, emphasized: emphasized, viewed: viewed)
+            .opacity(statusOpacity)
         }
         name
-      }.frame(maxWidth: .infinity, alignment: .leading)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
       if unread {
         Circle().fill(emphasized ? Color.white : Color.accentColor).frame(width: 7, height: 7)
           .help("Новый ответ агента")
@@ -581,8 +600,9 @@ private struct FileLabel: View {
       }
       Group {
         if viewed {
-          Image(systemName: "checkmark.circle.fill").foregroundStyle(
-            emphasized ? Color.white : Color.green)
+          Image(systemName: "checkmark")
+            .foregroundStyle(emphasized ? Color.white : Color.secondary)
+            .opacity(statusOpacity)
         } else {
           Text(file.status).font(.system(.caption, design: .monospaced, weight: .semibold))
             .foregroundStyle(.secondary)
